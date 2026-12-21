@@ -17,6 +17,16 @@ Upstream's test phone is a POCO F7 Ultra, the same chip (8 Elite / Adreno 830), 
 - Remote `upstream` = mamcjr/TOTKDroid, push disabled. Never open PRs or issues there.
 - No code changes yet. Not built, not installed. The Odin has no TOTKDroid installed (checked with pm list).
 
+## Performance so far (upstream's numbers, NOT from the Odin)
+Checked 2026-12-21. Upstream's test phone (POCO F7 Ultra, same chip, Turnip V37 driver):
+- 0.5.8 release notes: 200 s in the open world, ~59 fps, no crash.
+- README: prologue holds 60 fps with Frame rate 60; Sky Island woods 54-57; drops to ~45 when the phone gets hot.
+- Scene renders at 1600x896, scaled to the screen (FSR 1 / GSR / SMAA / FXAA). Qualcomm's own driver plays but slower.
+- Open upstream issues to watch: #170 (flicker at 60 fps, Turnip V39, 8 Elite Gen 5), #162 (stutter vs Peanuts
+  Native), #137 (LSFG frame gen jitter). Searched for Odin reports on the repo: none found.
+- Only the start of the game (prologue, cave, Sky Island) has been played; most of the map is untested.
+No Odin numbers yet: the app is not installed there and we have no dump path from the user.
+
 ## Proposed next steps (waiting on the user's OK)
 1. Build the upstream APK unchanged and run it on the Odin to get baseline numbers (perf overlay, fps in the
    prologue and the Sky Island). Needs the user's own 1.4.3 dump; we never download or bundle it.
