@@ -40,7 +40,7 @@ No Odin numbers yet: the app is not installed there and we have no dump path fro
 No keys, firmware, games or shader caches added. Check `adb shell pidof com.totkrecompandroid` before installing;
 never install over a running app or force-close it. No performance claims without device numbers.
 
-## NPU 2x upscaler (in progress, 2026-12-21, NOT committed yet)
+## NPU 2x upscaler (in progress, 2026-12-21: code committed, NOT built or tested)
 The user approved adding an NPU AI upscaler to the recomp. It's a new Video > Upscaler choice, "NPU 2x (Odin)", OFF by default (GSR 1 stays the default).
 
 Reused from our Eden fork (`C:\dev\eden-8gen2\src\video_core\renderer_vulkan\present\npu\`, read-only there):
@@ -81,3 +81,8 @@ Known limits:
 - The model was trained on sRGB photos. The scene may be in linear light; check how it looks.
 
 Model training is separate: repo `C:\dev\odin-npu-sr`, session npu-upscaler-model.
+
+### Status at end of 2026-12-21
+- Builder part done (list above). Only its 2 Java files were test-compiled (javac); no C compiled - no clang on PC outside the NDK build.
+- `gradlew assembleDebug` fails early: `android/deps/out` missing (native deps never built here: `android/deps/build_deps.sh`, `build_ffmpeg.sh`, `build_gen_deps.sh`, `build_unicorn.sh` - bash scripts, may need WSL/Linux). Unrelated to the NPU code. NEXT: build deps, then the APK.
+- Review notes: `android_npu_request` has no stub when TOTK_NPU is off (only called inside `#if TOTK_NPU` in exec.c, so OK). `nativeNpuPaths` is package-private (NeuralScaleNpu calls it). Present-path `pmode == 99` (env A/B only) treats NPU as no sharpening: fine.

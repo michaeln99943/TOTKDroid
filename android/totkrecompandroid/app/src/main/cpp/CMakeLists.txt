@@ -55,6 +55,14 @@ if(TOTK_LSFG)
     file(GLOB LSFG_SRC CONFIGURE_DEPENDS ${R}/runtime/nvn/vulkan/lsfg/*.c)
     list(APPEND VK_SRC ${LSFG_SRC})
 endif()
+# NPU 2x upscaler (Video > Upscaler "NPU 2x (Odin)": QuickSRNet on the Hexagon NPU through QNN; runtime/nvn/vulkan/npu/, from
+# our Eden / Winlator Odin forks): GPL-3.0-or-later like LSFG (NOTICE.md). -DTOTK_NPU=OFF (Gradle -PtotkNpu=false) leaves
+# it out. (VK_SRC globs only runtime/nvn/vulkan/*.c, so the subfolder's files are added here.) Off by default in the app:
+# Snapdragon GSR 1 stays the default upscaler
+option(TOTK_NPU "NPU 2x upscaler (GPL-3.0-or-later)" ON)
+if(TOTK_NPU)
+    list(APPEND VK_SRC ${R}/runtime/nvn/vulkan/npu/fsr4_qnn.c ${R}/runtime/nvn/vulkan/npu/npu_sr.c)
+endif()
 file(GLOB UI_SRC CONFIGURE_DEPENDS ${R}/runtime/ui/*.mm)
 set(IMGUI ${R}/third_party/imgui)
 set(IMGUI_SRC ${IMGUI}/imgui.cpp ${IMGUI}/imgui_draw.cpp ${IMGUI}/imgui_tables.cpp ${IMGUI}/imgui_widgets.cpp
@@ -71,6 +79,10 @@ set_source_files_properties(${R}/runtime/gamebuild.c PROPERTIES COMPILE_DEFINITI
 target_include_directories(main PRIVATE ${R}/runtime ${R}/runtime/nvn ${IMGUI} ${IMGUI}/backends ${FFMPEG}/include ${DEPS}/include
                            ${DEPS}/volk ${TOTK_GEN_DIR} ${R}/third_party/smaa/Textures ${R}/android/common
                            ${R}/third_party/zstd)
+if(TOTK_NPU)
+    target_include_directories(main PRIVATE ${R}/runtime/nvn/vulkan/npu)
+    target_compile_definitions(main PRIVATE TOTK_NPU=1)
+endif()
 target_compile_definitions(main PRIVATE
     VK_NO_PROTOTYPES VK_USE_PLATFORM_ANDROID_KHR IMGUI_IMPL_VULKAN_USE_VOLK   # Vulkan from the loaded driver (volk)
     VMA_STATIC_VULKAN_FUNCTIONS=0 VMA_DYNAMIC_VULKAN_FUNCTIONS=1

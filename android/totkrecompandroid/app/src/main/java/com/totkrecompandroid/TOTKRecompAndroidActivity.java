@@ -89,6 +89,24 @@ public class TOTKRecompAndroidActivity extends SDLActivity {
             REQ_DRIVER_RECOVER = 0x4c48, REQ_SAVE_IN = 0x4c49, REQ_SAVE_OUT = 0x4c4a, REQ_SAVE_IN_TREE = 0x4c4c, REQ_LSFG = 0x4c4e;
     private static native void nativeLsfgImported(int result, String detail);  // (0 imported, 1 cancelled, 2 failed)
     private static TOTKRecompAndroidActivity self;
+    private static Context appContext;  // (NPU 2x: the application context, for NeuralScaleNpu)
+    static native void nativeNpuPaths(String qnnDir, String wpack);  // (""/"": none; runtime/platform/android.c)
+
+    // Called by the native side (android_npu_request) when Upscaler "NPU 2x (Odin)" is used: switches the NPU on, once
+    public static void npuRequest() {
+        if (appContext != null) NeuralScaleNpu.request(appContext);
+    }
+
+    @Override
+    protected void onDestroy() {
+        try {
+            nativeNpuPaths("", "");  // (no paths while the NPU goes off)
+        } catch (Throwable e) {  // (the native library isn't loaded)
+            Log.w(TAG, "nativeNpuPaths: " + e);
+        }
+        NeuralScaleNpu.stop(getApplicationContext());
+        super.onDestroy();
+    }
 
     @Override
     protected String[] getLibraries() {
@@ -97,6 +115,8 @@ public class TOTKRecompAndroidActivity extends SDLActivity {
 
     @Override
     protected void onCreate(Bundle state) {
+        appContext = getApplicationContext();
+        NeuralScaleNpu.stopLeftover(appContext);  // (an earlier run that ended without switching the NPU off)
         try {
             File res = new File(getFilesDir(), "res");
             copyAssets("res", res);

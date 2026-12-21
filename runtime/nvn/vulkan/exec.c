@@ -12616,8 +12616,9 @@ static VkPipeline post_pipeline(const char *fs, VkFormat fmt) {
 }
 
 // Post image `i` at w x h in format f (kept until the size or format changes). 0, 1: SMAA edges / weights, 2: SMAA
-// output, 3, 4: FSR EASU / RCAS (or SGSR) of the presented image; 5, 6: the same of the 3D scene (scene_upscale).
-enum { POST_IMAGES = 7 };
+// output, 3, 4: FSR EASU / RCAS (or SGSR) of the presented image; 5, 6: the same of the 3D scene (scene_upscale); 7, 8:
+// the NPU 2x upscaler's input copy and uploaded output (scene_upscale_npu).
+enum { POST_IMAGES = 9 };
 static TexBackend *post_image(int i, uint32_t w, uint32_t h, VkFormat f) {
     static TexBackend img[POST_IMAGES];
     TexBackend *d = &img[i];
@@ -12636,7 +12637,8 @@ static TexBackend *post_image(int i, uint32_t w, uint32_t h, VkFormat f) {
                                 .flags = plain ? VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT : 0,
                                 .format = f, .extent = {w, h, 1}, .mipLevels = 1, .arrayLayers = 1,
                                 .samples = VK_SAMPLE_COUNT_1_BIT, .tiling = VK_IMAGE_TILING_OPTIMAL,
-                                .usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT};
+                                .usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+                                         (i == 8 ? VK_IMAGE_USAGE_TRANSFER_DST_BIT : 0)};
         VmaAllocationCreateInfo ai = {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
         VK_CHECK(vmaCreateImage(g_vk.vma, &ci, &ai, &d->image, &d->mem, NULL));
         d->format = f; d->width = w; d->height = h; d->depth = 1; d->layers = 1; d->levels = 1;
@@ -12806,6 +12808,41 @@ static VkImageView post_process(VkCommandBuffer cb, TexBackend *b, double ow_d, 
 // screen's (RS_OUT), and the game's composite draw would scale the scene up bilinearly. Before that draw, EASU + RCAS
 // (or SGSR 1) bring the scene to its size in the final image, in the scene's own format (10-bit: no banding); the draw
 // then samples that at 1:1 (texture_info). LARECOMP_SCENE_UPSCALE=0: the game's own bilinear composite (A/B).
+#if defined(__ANDROID__) && TOTK_NPU
+#include "npu_upscale.h"
+// Upscaler "NPU 2x (Odin)" (npu_upscale.c): this frame's scene copied out (RGBA8) for the NPU, and its newest 2x result -
+// a frame or two old - drawn into o at the scene's place in the final image: true. False: no result recent enough (the
+// NPU not switched on yet, a new size, the first frames): the caller draws GSR 1.
+static bool scene_upscale_npu(VkCommandBuffer cb, VkImageView scene, const TexBackend *b, TexBackend *o) {
+    VkBuffer nin, nout;
+    uint32_t rw = 0, rh = 0;
+    bool have = npu_upscale_frame(b->width, b->height, vk_pending_seq(), &nin, &nout, &rw, &rh);
+    if (nin) {
+        TexBackend *c = post_image(7, b->width, b->height, VK_FORMAT_R8G8B8A8_UNORM);
+        float pc[8] = {1.0f / b->width, 1.0f / b->height};
+        post_pass(cb, "npu_scale.frag", &scene, 1, c, pc, false);
+        vk_full_barrier(cb);
+        VkBufferImageCopy rg = {.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .imageExtent = {b->width, b->height, 1}};
+        vkCmdCopyImageToBuffer(cb, c->image, VK_IMAGE_LAYOUT_GENERAL, nin, 1, &rg);
+        // (read by npu_upscale.c's worker on the CPU once this submission is done)
+        VkMemoryBarrier2 mb = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, .srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
+                               .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT, .dstStageMask = VK_PIPELINE_STAGE_2_HOST_BIT,
+                               .dstAccessMask = VK_ACCESS_2_HOST_READ_BIT};
+        VkDependencyInfo di = {.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &mb};
+        vkCmdPipelineBarrier2(cb, &di);
+    }
+    if (!have) return false;
+    TexBackend *u = post_image(8, rw, rh, VK_FORMAT_R8G8B8A8_UNORM);
+    vk_full_barrier(cb);
+    VkBufferImageCopy rg = {.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .imageExtent = {rw, rh, 1}};
+    vkCmdCopyBufferToImage(cb, nout, u->image, VK_IMAGE_LAYOUT_GENERAL, 1, &rg);
+    VkImageView uv = post_view(u);
+    float pc[8] = {1.0f / o->width, 1.0f / o->height};
+    post_pass(cb, "npu_scale.frag", &uv, 1, o, pc, false);  // (post_pass's barrier: after the upload)
+    return true;
+}
+#endif
+
 static void scene_upscale(Prog *pr, CmdRec *r) {
     scene_up.t = NULL;
     static int on = -1;
@@ -12813,7 +12850,7 @@ static void scene_upscale(Prog *pr, CmdRec *r) {
     int mode = g_settings.upscaler;
     extern int vk_ab(const char *what);
     if (AB("sgsr") == 1) mode = UPSCALE_SGSR1;
-    if (!on || (mode != UPSCALE_FSR1 && mode != UPSCALE_SGSR1)) return;
+    if (!on || (mode != UPSCALE_FSR1 && mode != UPSCALE_SGSR1 && mode != UPSCALE_NPU2X)) return;
     NvnTexture *rt = st.rt.ncolor ? st.rt.color[0] : NULL;
     if (!rt || r->x[2] > 6 || !pr->fi->ntex || vk_texture_scale_group(rt) != RS_OUT) return;
     const float *vp = st.viewport[0];
@@ -12839,8 +12876,14 @@ static void scene_upscale(Prog *pr, CmdRec *r) {
         static const VkComponentMapping id = {0};
         VkImageView in[3] = {vk_image_view(b, VK_IMAGE_VIEW_TYPE_2D, b->format, 0, 1, 0, 1, id, VK_IMAGE_ASPECT_COLOR_BIT)};
         TexBackend *o = post_image(6, ow, oh, b->format);
-        gp_mark(cb, "scene upscale %ux%u -> %ux%u: %s", b->width, b->height, ow, oh, mode == UPSCALE_SGSR1 ? "sgsr1" : "easu");
-        if (mode == UPSCALE_SGSR1) {
+        gp_mark(cb, "scene upscale %ux%u -> %ux%u: %s", b->width, b->height, ow, oh,
+                mode == UPSCALE_NPU2X ? "npu2x" : mode == UPSCALE_SGSR1 ? "sgsr1" : "easu");
+        bool npu = false;
+#if defined(__ANDROID__) && TOTK_NPU
+        if (mode == UPSCALE_NPU2X) npu = scene_upscale_npu(cb, in[0], b, o);
+#endif
+        if (npu) {
+        } else if (mode == UPSCALE_SGSR1 || mode == UPSCALE_NPU2X) {  // (NPU 2x without a result: GSR 1)
             float ps[8] = {1.0f / iw, 1.0f / ih, iw, ih, (float)ow, (float)oh};
             post_pass(cb, AB("sgsrfetch") == 1 ? "sgsr1f.frag" : "sgsr1.frag", in, 1, o, ps, false);
         } else {
@@ -12861,7 +12904,8 @@ static void scene_upscale(Prog *pr, CmdRec *r) {
         static uint32_t lw, lh, low, loh;
         static int lmode = -1;
         if (b->width != lw || b->height != lh || ow != low || oh != loh || mode != lmode)
-            LOG("[post] scene %ux%u -> %s %ux%u (format %d)\n", b->width, b->height, mode == UPSCALE_SGSR1 ? "sgsr1" : "fsr1",
+            LOG("[post] scene %ux%u -> %s %ux%u (format %d)\n", b->width, b->height,
+                mode == UPSCALE_NPU2X ? "npu2x (gsr1 until the NPU has a result)" : mode == UPSCALE_SGSR1 ? "sgsr1" : "fsr1",
                 ow, oh, b->format);
         lw = b->width; lh = b->height; low = ow; loh = oh; lmode = mode;
         return;

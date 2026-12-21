@@ -36,6 +36,9 @@ android {
                 // APK GPL-3.0-or-later (NOTICE.md); -PtotkLsfg=false builds without it
                 val lsfg = providers.gradleProperty("totkLsfg").getOrElse("true") != "false"
                 arguments += "-DTOTK_LSFG=${if (lsfg) "ON" else "OFF"}"
+                // NPU 2x upscaler (runtime/nvn/vulkan/npu, GPL-3.0-or-later too, NOTICE.md); -PtotkNpu=false builds without it
+                val npu = providers.gradleProperty("totkNpu").getOrElse("true") != "false"
+                arguments += "-DTOTK_NPU=${if (npu) "ON" else "OFF"}"
             }
         }
     }

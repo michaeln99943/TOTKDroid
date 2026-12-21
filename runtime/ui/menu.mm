@@ -769,8 +769,15 @@ static void tab_display(void) {
         const char *ud = "How the image is scaled up to the window when it renders at a lower resolution. MetalFX: Apple's "
                          "upscaler, sharper. Bilinear: plain and soft.";
 #else
+#ifdef __ANDROID__
+        static const char *ups[] = {"Bilinear", "AMD FSR 1", "Snapdragon GSR 1", "NPU 2x (Odin)"};
+        static const int up_mode[] = {UPSCALE_BILINEAR, UPSCALE_FSR1, UPSCALE_SGSR1, UPSCALE_NPU2X};
+        const char *npu_d = " NPU 2x (Odin): AI upscaling on the Hexagon NPU (experimental; needs Qualcomm's QNN files in "
+                            "/sdcard/WinlatorOdin/qnn, else GSR 1). Best with Internal resolution 50%.";  // (English only)
+#else
         static const char *ups[] = {"Bilinear", "AMD FSR 1", "Snapdragon GSR 1"};
         static const int up_mode[] = {UPSCALE_BILINEAR, UPSCALE_FSR1, UPSCALE_SGSR1};
+#endif
         const char *ud = "How the 3D image is scaled up to the screen when it renders at a lower resolution. AMD FSR 1: "
                          "edge-aware upscaling and sharpening, the sharpest, two passes. Snapdragon GSR 1: one light pass, "
                          "softer and more natural, the faster (made for phones, works on any GPU). Bilinear: plain and soft.";
@@ -778,12 +785,23 @@ static void tab_display(void) {
         enum { NUP = sizeof up_mode / sizeof up_mode[0] };
         int ui = 1;
         for (int i = 0; i < NUP; i++) if (up_mode[i] == g_settings.upscaler) ui = i;
-        char udm[768];
+        char udm[1024];
+#ifdef __ANDROID__
+        char udn[768];  // (the description and the NPU sentence, English only)
+        snprintf(udn, sizeof udn, "%s%s", tr(ud), npu_d);
+        ud = udn;
+        if (g_settings.res_mode == RES_MATCH) {  // (renders at the window's size: nothing to scale up)
+            snprintf(udm, sizeof udm, tr("%s\n\nNot used at Match display: the game already renders at your display's resolution."), ud);
+            ud = udm;
+            opt_disable_next();
+        }
+#else
         if (g_settings.res_mode == RES_MATCH) {  // (renders at the window's size: nothing to scale up)
             snprintf(udm, sizeof udm, tr("%s\n\nNot used at Match display: the game already renders at your display's resolution."), tr(ud));
             ud = udm;
             opt_disable_next();
         }
+#endif
 #ifdef __ANDROID__
         enum { UP_DEFAULT = 2 };  // (Snapdragon GSR 1: settings.c)
 #else

@@ -843,6 +843,37 @@ JNIEXPORT void JNICALL Java_com_totkrecompandroid_TOTKRecompAndroidActivity_nati
     pthread_mutex_unlock(&g_ds_lock);
 }
 
+// NPU 2x upscaler (Video > Upscaler "NPU 2x (Odin)", vulkan/npu_upscale.c): NeuralScaleNpu.java switches the NPU on and hands
+// the QNN files' and the model's paths over (nativeNpuPaths; "" when it ended or failed: GSR 1 meanwhile).
+#if TOTK_NPU
+#include "../nvn/vulkan/npu_upscale.h"
+JNIEXPORT void JNICALL Java_com_totkrecompandroid_TOTKRecompAndroidActivity_nativeNpuPaths(JNIEnv *env, jclass cls, jstring qnn,
+                                                                                         jstring wpack) {
+    (void)cls;
+    const char *q = qnn ? (*env)->GetStringUTFChars(env, qnn, NULL) : NULL;
+    const char *w = wpack ? (*env)->GetStringUTFChars(env, wpack, NULL) : NULL;
+    npu_upscale_set_paths(q, w);
+    if (q) (*env)->ReleaseStringUTFChars(env, qnn, q);
+    if (w) (*env)->ReleaseStringUTFChars(env, wpack, w);
+}
+
+void android_npu_request(void) {  // (TOTKRecompAndroidActivity.npuRequest: once per run, returns at once)
+    static atomic_flag asked = ATOMIC_FLAG_INIT;
+    if (atomic_flag_test_and_set(&asked)) return;
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    jobject act = (jobject)SDL_GetAndroidActivity();
+    if (!env || !act) return;
+    jclass c = (*env)->GetObjectClass(env, act);
+    jmethodID m = (*env)->GetStaticMethodID(env, c, "npuRequest", "()V");
+    if (m) (*env)->CallStaticVoidMethod(env, c, m);
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+    (*env)->DeleteLocalRef(env, c);
+    (*env)->DeleteLocalRef(env, act);
+}
+#else
+__attribute__((weak)) void npu_upscale_set_paths(const char *qnn_dir, const char *wpack) { (void)qnn_dir, (void)wpack; }  // (no NPU in this build)
+#endif
+
 static uint64_t read_u64(const char *path) {
     char buf[64] = {0};
     int fd = open(path, O_RDONLY | O_CLOEXEC);

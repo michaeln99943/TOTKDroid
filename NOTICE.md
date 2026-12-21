@@ -13,6 +13,16 @@
   offer its complete source: this repository at the commit of the release.
   - `./gradlew assembleRelease -PtotkLsfg=false` builds an APK without the folder, MIT as a whole. In that APK the setting
     says "not in this build".
+- **A build with TOTK_NPU is GPL-3.0-or-later as a whole, as with LSFG.** This is the default build (CMake `TOTK_NPU`,
+  Gradle property `totkNpu`; `-PtotkNpu=false` leaves it out). It adds the Video > Upscaler "NPU 2x (Odin)" (QuickSRNet on
+  the Hexagon NPU through QNN, from our Eden and Winlator Odin forks), see
+  [`runtime/nvn/vulkan/npu/NOTICE.md`](runtime/nvn/vulkan/npu/NOTICE.md). No Qualcomm QNN or Hexagon binaries are included:
+  the player's own files are read from `/sdcard/WinlatorOdin/qnn`.
+  - `runtime/nvn/vulkan/npu/fsr4_qnn.c/.h`: GPL-3.0-or-later (adapted from Winlator-NeuralScale), `npu_sr.c/.h` come from the same forks.
+  - `assets/npu_sr/quicksrnet_small_2x.wpack`: QuickSRNet Small 2x weights from Qualcomm's aimet-model-zoo, BSD-3-Clause.
+  - `assets/neuralscale_npu/enable_cdsp_6.6.87.ko`: kernel module from Nexagon-sm8750, GPL-2.0.
+  - `assets/neuralscale_npu/npu-enable.sh`, `npu-disable.sh`: adapted from gamenative-drm, GPL-3.0.
+  - `PServer.java` is adapted from GameNative (GPL-3.0).
 - **Lossless Scaling's shaders are never included.** The app reads them at run time from the player's own copy of
   `Lossless.dll` (Lossless Scaling, proprietary, sold on Steam). The DLL is not part of this repository or of any APK.
   The app looks for it in `LSFG/`, `Download/`, `Documents/Emulation/bios/`, `Switch2/` and the root of the phone's
