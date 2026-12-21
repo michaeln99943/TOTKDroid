@@ -84,5 +84,10 @@ Model training is separate: repo `C:\dev\odin-npu-sr`, session npu-upscaler-mode
 
 ### Status at end of 2026-12-21
 - Builder part done (list above). Only its 2 Java files were test-compiled (javac); no C compiled - no clang on PC outside the NDK build.
-- `gradlew assembleDebug` fails early: `android/deps/out` missing (native deps never built here: `android/deps/build_deps.sh`, `build_ffmpeg.sh`, `build_gen_deps.sh`, `build_unicorn.sh` - bash scripts, may need WSL/Linux). Unrelated to the NPU code. NEXT: build deps, then the APK.
+- Built 2026-12-21 (debug APK, NPU code compiled and linked into libmain.so; QNN libs not in the APK). How the deps were built on this PC:
+  `android/deps/build_deps.sh` in Git Bash with ANDROID_HOME=C:/dev/android-sdk and PYTHON=the real python.exe (needs SDK cmake 3.30.4, installed with
+  `cmdline-tools/latest/bin/android.exe --sdk=C:\devndroid-sdk sdk install cmake/3.30.4`); FFmpeg: `MSYS_NO_PATHCONV=1 wsl -d Ubuntu-24.04 --cd /mnt/c/dev/totkdroid -- bash android/deps/build_ffmpeg.sh`;
+  `git submodule update --init --recursive` (libadrenotools). Then `./gradlew assembleDebug` with JAVA_HOME=C:/dev/jdk-21.0.12.1+1.
+- Installed on the Odin 2026-12-21 (fresh install, nothing was there). NEXT: the user picks the game folder in the app, then Video > Upscaler NPU 2x,
+  Internal resolution 50%; read `adb logcat | grep -E "\[npu\]|NeuralScale"` for the NPU ms; compare fps / heat with GSR 1.
 - Review notes: `android_npu_request` has no stub when TOTK_NPU is off (only called inside `#if TOTK_NPU` in exec.c, so OK). `nativeNpuPaths` is package-private (NeuralScaleNpu calls it). Present-path `pmode == 99` (env A/B only) treats NPU as no sharpening: fine.
