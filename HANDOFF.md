@@ -39,3 +39,45 @@ No Odin numbers yet: the app is not installed there and we have no dump path fro
 ## Rules
 No keys, firmware, games or shader caches added. Check `adb shell pidof com.totkrecompandroid` before installing;
 never install over a running app or force-close it. No performance claims without device numbers.
+
+## NPU 2x upscaler (in progress, 2026-12-21, NOT committed yet)
+The user approved adding an NPU AI upscaler to the recomp. It's a new Video > Upscaler choice, "NPU 2x (Odin)", OFF by default (GSR 1 stays the default).
+
+Reused from our Eden fork (`C:\dev\eden-8gen2\src\video_core\renderer_vulkan\present\npu\`, read-only there):
+- QuickSRNet Small 2x running through QNN HTP.
+- An Android helper that switches the NPU (CDSP) on through AYN's PServer and a kernel module.
+- QNN libs are never bundled. They're imported from `/sdcard/WinlatorOdin/qnn`.
+- This makes the APK GPL-3.0, as with LSFG. CMake option `TOTK_NPU`, Gradle `-PtotkNpu=false` leaves it out.
+
+My part (written, not built yet):
+- `runtime/nvn/vulkan/npu_upscale.h/.c`:
+  - Async engine. Each frame the GPU copies the scene (RGBA8) into a host buffer. A worker waits on `vk_completed_seq()`, runs the NPU, and writes the 2x result to a host buffer, which a later frame uploads.
+  - The 3D scene runs 1-2 frames behind the HUD.
+  - It falls back to GSR 1 when there's no result within 4 submissions.
+- `exec.c`:
+  - `scene_upscale_npu()` before `scene_upscale()`.
+  - Post images 7 (input copy) and 8 (upload, with TRANSFER_DST).
+  - POST_IMAGES = 9.
+- `shaders.c`: `npu_scale.frag`, a bilinear resample at gl_FragCoord * pc.a.xy.
+
+Builder agent's part (was running at handoff; check `git status` for its files):
+- `runtime/nvn/vulkan/npu/` (copied fsr4_qnn.c/h, npu_sr.c/h, NOTICE.md).
+- CMake/Gradle `TOTK_NPU`.
+- Assets `neuralscale_npu/` (enable_cdsp_6.6.87.ko, npu-enable.sh, npu-disable.sh) and `npu_sr/quicksrnet_small_2x.wpack`.
+- `NeuralScaleNpu.java` and `PServer.java`, plus Activity wiring (`nativeNpuPaths`, static `npuRequest()`).
+- JNI and `android_npu_request()` in `runtime/platform/android.c`.
+- `UPSCALE_NPU2X = 4` in settings.h, ini `upscaler = npu`, menu entry on Android.
+
+Next:
+1. Check the builder's work.
+2. Build: `cd android/totkrecompandroid && ./gradlew assembleDebug`.
+3. Review the whole diff.
+4. Commit on `odin3`.
+5. Install on the Odin (check `pidof com.totkrecompandroid` first; the game files are on the Odin).
+6. Measure fps and heat against GSR 1. Best setting to try: Internal resolution 50% (960x540 -> 1920x1080, exact 2x). At 1x (1600x900) the NPU makes 3200x1800, which is then scaled down, so it costs more.
+
+Known limits:
+- The worker uses memcpy copies. Zero-copy (importing the QNN AHB into Vulkan) is a possible next step.
+- The model was trained on sRGB photos. The scene may be in linear light; check how it looks.
+
+Model training is separate: repo `C:\dev\odin-npu-sr`, session npu-upscaler-model.
