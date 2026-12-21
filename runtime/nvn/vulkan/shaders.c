@@ -772,8 +772,6 @@ static const char *builtin_src(const char *name, int *stage) {
                "}\n"
                SGSR1_BODY;
     }
-    // FSR 1 RCAS: contrast-adaptive sharpening of the EASU output (same size). a.x = sharpness (exp2(-stops)),
-    // b.xy = image size. The lobe is limited so the result stays inside the neighbours' range; noise is damped.
     // The NPU 2x upscaler's resizes (exec.c scene_upscale_npu): the scene to its RGBA8 input, the NPU's 2x output to the
     // scene's place in the final image - bilinear at the pixel's centre, pc.a.xy = 1 / the target's size
     if (!strcmp(name, "npu_scale.frag")) {
@@ -784,6 +782,8 @@ static const char *builtin_src(const char *name, int *stage) {
                "layout(location = 0) out vec4 o;\n"
                "void main() { o = vec4(texture(t, gl_FragCoord.xy * pc.a.xy).rgb, 1.0); }\n";
     }
+    // FSR 1 RCAS: contrast-adaptive sharpening of the EASU output (same size). a.x = sharpness (exp2(-stops)),
+    // b.xy = image size. The lobe is limited so the result stays inside the neighbours' range; noise is damped.
     if (!strcmp(name, "rcas.frag")) {
         *stage = STAGE_FRAGMENT;
         return "#version 450\n"
