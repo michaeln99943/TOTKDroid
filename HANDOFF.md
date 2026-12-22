@@ -172,6 +172,11 @@ Model training is separate: repo `C:\dev\odin-npu-sr`, session npu-upscaler-mode
   - 2026-12-21 19:02 FIX installed (game closed): npu_scale.frag pc.a.z = 1 encodes (Reinhard x/(1+x), then gamma 1/2.2) going in, 2 decodes
     coming out (exec.c scene_upscale_npu). GSR1/FSR1 untouched. NEXT: user reruns NPU 2x + 50% on V37, same spot, ~2 min; compare look with GSR1,
     then t>26 stats and temps vs V37 GSR1 run 2. Minor: the NPU output is 1076 tall and gets resized to 1080 (bilinear).
+  - 2026-12-21 19:04 NPU RUN 3 (gamma fix 1b844c4, V37, 50%, 60 fps): NPU runs (1.75 ms + copies 0.27 ms). t>26 (only 17 samples, to t=58.7):
+    avg 59.9, min 59.0, worst 79 ms; cpuss-1-1 91.5 C; overlay GPU 6.0 ms. Look (screenshot): colour banding gone, shading smooth now, but edges
+    still stair-stepped with dark specks along them. Not plain pixel doubling (only 6.8% of horizontal pairs identical), so the model runs but
+    adds little; likely the QuickSRNet Small model's own quality (from the Eden fork; model work is in C:\dev\odin-npu-sr). Not fixable in the
+    recomp's glue. Waiting on the user's call: model work vs keep GSR1.
   - Leftovers, all the user's call to delete: the PC scratchpad `totk\` (XCI, NCAs, keys, Eden), `C:\tdump` (now also romfs.bin, 17 GB), WSL `/root/totk`
     (romfs + romfs.bin, ~33 GB), and a 19 MB partial dump in `eden/app/user/dump`.
 - Review notes: `android_npu_request` has no stub when TOTK_NPU is off (only called inside `#if TOTK_NPU` in exec.c, so OK). `nativeNpuPaths` is package-private (NeuralScaleNpu calls it). Present-path `pmode == 99` (env A/B only) treats NPU as no sharpening: fine.
