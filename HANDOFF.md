@@ -106,5 +106,12 @@ Model training is separate: repo `C:\dev\odin-npu-sr`, session npu-upscaler-mode
   - Copying to the Odin (started 2026-12-21 ~16:40) by streaming tar: `tar -cf - exefs romfs | adb exec-in "tar -xf - -C /sdcard/totk"`. The app was open
     (pid 11225), which is fine because this only copies files and installs nothing. NEXT: check the copy finished and the romfs file counts match (PC vs
     `/sdcard/totk`). Then the user picks `/sdcard/totk` in "Game files folder" -> Use in place -> Set up. Then the NPU test.
+  - 2026-12-21 17:10: the loose-file copy was far too slow (Android's /sdcard FUSE costs per file: ~29k of 304,243 files in 30 min, ~5-6 h left).
+    The user had it stopped and `/sdcard/totk` deleted (done). New plan, user approved ("go" at 17:30): pack into one `romfs.bin` (the app takes
+    `exefs/` + `romfs.bin` in place and pulls the movies out at setup). `android/tools/romfs_tool.c` built with WSL gcc into scratchpad `romfstool/romfs_tool`
+    (`gcc -O2 -D_FILE_OFFSET_BITS=64 -Iruntime android/tools/romfs_tool.c runtime/romfs_build.c -lpthread`). Packing started 17:30, writing
+    `C:\tdump\0100F2C0115B6000\romfs.bin` (romfs is 16,897 MB, 304,243 files; 158 MB written at 17:49, slow through WSL /mnt/c).
+    NEXT: when it finishes (EXIT 0), `adb push` exefs/ and romfs.bin to `/sdcard/totk2`, compare sizes, then the user picks totk2 in the app ->
+    Use them in place -> Set up. Then the NPU test. If packing stays this slow, copy romfs/ into the WSL disk first (fast ext4) and pack there.
   - Leftovers, all the user's call to delete: the PC scratchpad `totk\` (XCI, NCAs, keys, Eden), `C:\tdump`, and a 19 MB partial dump in `eden/app/user/dump`.
 - Review notes: `android_npu_request` has no stub when TOTK_NPU is off (only called inside `#if TOTK_NPU` in exec.c, so OK). `nativeNpuPaths` is package-private (NeuralScaleNpu calls it). Present-path `pmode == 99` (env A/B only) treats NPU as no sharpening: fine.
