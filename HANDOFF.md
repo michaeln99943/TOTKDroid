@@ -93,4 +93,13 @@ Model training is separate: repo `C:\dev\odin-npu-sr`, session npu-upscaler-mode
 - 2026-12-21 game files on the Odin (SD card /storage/126F-8ABD/roms/switch): the base XCI (v0) and an update NSP v393216 - not 1.4.3.
   The app needs an extracted exefs/ + romfs (or romfs.bin) of TOTK with the 1.4.3 update (v720896). BLOCKED on the user: they need the 1.4.3
   update from their own Switch and an extracted dump (their own keys; we never supply keys or game files). Then pick that folder in the app.
+- 2026-12-21 later: the user put the 1.4.3 update on the Odin (SD `roms/switch/Updates/...[v720896][US][Update v1.4.3].nsp`) and approved
+  unpacking. Work folder (PC, scratchpad, not in the repo): `C:\Users\micha\AppData\Local\Temp\claude\C--dev\5d297c00-edb5-48df-bb05-4d0e748f524b\scratchpad\totk\`
+  - `in/base.xci`, `in/update.nsp`, `in/secure/` (XCI secure NCAs), `in/upd/` (update NCAs), `keys/` = the user's own keys from the Odin's Eden folder.
+  - hactool 1.4.0 (SciresM, `tool/`) fails on the 1.4.3 patch NCA: "Invalid BKTR layout" (too old). hactoolnet's GitHub (LibHac) is 404.
+  - User chose Eden for Windows v0.2.1 (official stable.eden-emu.dev, msvc zip) in `eden/app/`, portable (`eden/app/user/`, keys copied in).
+    No computer-use tools here, so the user clicks: Migration -> No; add game dir `totk\in`; Install Files to NAND -> update.nsp; right-click ->
+    Dump RomFS -> Full (Eden shows "RomFS Extraction Succeeded!"); Configure > Filesystem > Dump ExeFS, start game, close at title screen.
+  - NEXT: from `eden/app/user/dump/0100F2C0115B6000/` take `romfs` + `exefs`, run `python tools/totk_dump.py` on it (expects 1.4.3), push to the
+    Odin, user picks it in "Game files folder" -> Set up. Then the NPU test. Ask the user before deleting the PC temp copies (their call).
 - Review notes: `android_npu_request` has no stub when TOTK_NPU is off (only called inside `#if TOTK_NPU` in exec.c, so OK). `nativeNpuPaths` is package-private (NeuralScaleNpu calls it). Present-path `pmode == 99` (env A/B only) treats NPU as no sharpening: fine.
