@@ -100,6 +100,11 @@ Model training is separate: repo `C:\dev\odin-npu-sr`, session npu-upscaler-mode
   - User chose Eden for Windows v0.2.1 (official stable.eden-emu.dev, msvc zip) in `eden/app/`, portable (`eden/app/user/`, keys copied in).
     No computer-use tools here, so the user clicks: Migration -> No; add game dir `totk\in`; Install Files to NAND -> update.nsp; right-click ->
     Dump RomFS -> Full (Eden shows "RomFS Extraction Succeeded!"); Configure > Filesystem > Dump ExeFS, start game, close at title screen.
-  - NEXT: from `eden/app/user/dump/0100F2C0115B6000/` take `romfs` + `exefs`, run `python tools/totk_dump.py` on it (expects 1.4.3), push to the
-    Odin, user picks it in "Game files folder" -> Set up. Then the NPU test. Ask the user before deleting the PC temp copies (their call).
+  - Done: the user ran the Eden steps. The first RomFS dump failed because the path was too long (>260 chars, see Eden log), so Eden's Dump Root was set to
+    `C:\tdump`. RomFS is at `C:\tdump\0100F2C0115B6000\romfs`. Eden still wrote the ExeFS to `eden/app/user/dump/.../exefs`, so I copied it into `C:\tdump\...\exefs`.
+    The Eden log says "1.4.3", and main's build_id is 277178b7dba1b6d4 (= 1.4.3 in totk_dump.py). totk_dump.py itself needs `pip install lz4`, which is not installed.
+  - Copying to the Odin (started 2026-12-21 ~16:40) by streaming tar: `tar -cf - exefs romfs | adb exec-in "tar -xf - -C /sdcard/totk"`. The app was open
+    (pid 11225), which is fine because this only copies files and installs nothing. NEXT: check the copy finished and the romfs file counts match (PC vs
+    `/sdcard/totk`). Then the user picks `/sdcard/totk` in "Game files folder" -> Use in place -> Set up. Then the NPU test.
+  - Leftovers, all the user's call to delete: the PC scratchpad `totk\` (XCI, NCAs, keys, Eden), `C:\tdump`, and a 19 MB partial dump in `eden/app/user/dump`.
 - Review notes: `android_npu_request` has no stub when TOTK_NPU is off (only called inside `#if TOTK_NPU` in exec.c, so OK). `nativeNpuPaths` is package-private (NeuralScaleNpu calls it). Present-path `pmode == 99` (env A/B only) treats NPU as no sharpening: fine.
