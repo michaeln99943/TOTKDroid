@@ -150,6 +150,9 @@ Model training is separate: repo `C:\dev\odin-npu-sr`, session npu-upscaler-mode
     Fair compare with load-in cut (t>26, both from the same log method): Mr Purple 37 samples avg 60.0, min 58.2, worst frame 76 ms; V37 38 samples
     avg 60.0, min 59.9, worst frame 38 ms. Temps at the end of V37: cpuss-1-1 93.8 C, cpuss-1-0 87.6, gpuss 73.3-78.7, battery 26.0 C. Same fps on
     both; V37 had half the worst frame and ran 2-3 C cooler. Short runs (~75 s each), one try each. Flicker: still waiting on the user for both.
+  - 2026-12-21 18:50 DECISION: Turnip V37 is the driver. User saw no flicker on V37 (flicker was seen on V39 before). Same 60 fps as Mr Purple, half the
+    worst frame, 2-3 C cooler. NEXT: NPU 2x (Odin) + internal resolution 50% vs the GSR1 run 2 numbers above, on V37, same spot, after a cool-down.
+    Read the `[npu]` lines and `[post]` line too.
   - Leftovers, all the user's call to delete: the PC scratchpad `totk\` (XCI, NCAs, keys, Eden), `C:\tdump` (now also romfs.bin, 17 GB), WSL `/root/totk`
     (romfs + romfs.bin, ~33 GB), and a 19 MB partial dump in `eden/app/user/dump`.
 - Review notes: `android_npu_request` has no stub when TOTK_NPU is off (only called inside `#if TOTK_NPU` in exec.c, so OK). `nativeNpuPaths` is package-private (NeuralScaleNpu calls it). Present-path `pmode == 99` (env A/B only) treats NPU as no sharpening: fine.
