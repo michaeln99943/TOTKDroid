@@ -90,4 +90,7 @@ Model training is separate: repo `C:\dev\odin-npu-sr`, session npu-upscaler-mode
   `git submodule update --init --recursive` (libadrenotools). Then `./gradlew assembleDebug` with JAVA_HOME=C:/dev/jdk-21.0.12.1+1.
 - Installed on the Odin 2026-12-21 (fresh install, nothing was there). NEXT: the user picks the game folder in the app, then Video > Upscaler NPU 2x,
   Internal resolution 50%; read `adb logcat | grep -E "\[npu\]|NeuralScale"` for the NPU ms; compare fps / heat with GSR 1.
+- 2026-12-21 game files on the Odin (SD card /storage/126F-8ABD/roms/switch): the base XCI (v0) and an update NSP v393216 - not 1.4.3.
+  The app needs an extracted exefs/ + romfs (or romfs.bin) of TOTK with the 1.4.3 update (v720896). BLOCKED on the user: they need the 1.4.3
+  update from their own Switch and an extracted dump (their own keys; we never supply keys or game files). Then pick that folder in the app.
 - Review notes: `android_npu_request` has no stub when TOTK_NPU is off (only called inside `#if TOTK_NPU` in exec.c, so OK). `nativeNpuPaths` is package-private (NeuralScaleNpu calls it). Present-path `pmode == 99` (env A/B only) treats NPU as no sharpening: fine.
