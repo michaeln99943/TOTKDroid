@@ -160,6 +160,11 @@ Model training is separate: repo `C:\dev\odin-npu-sr`, session npu-upscaler-mode
     AndroidManifest.xml (required=false). APK built 18:53, not installed yet (game was open, pid 6131). That run was GSR1 at 50% (960x538 -> 1080p),
     ~8 min with menus (worst frame 52 s), so no fair numbers; end temps cpuss-1-1 87.2 C, gpuss 55.6-60.2 C. NEXT: user closes the game, install,
     redo the NPU 2x + 50% run on V37, check for `[npu]` success lines.
+  - 2026-12-21 18:54 Installed the 23cde85 APK (game closed, pidof empty). dumpsys shows libcdsprpc.so in the app's native libraries. NEXT: user does
+    the NPU 2x + 50% run on V37, same spot, ~2 min after a cool-down. Then: log must show `[post] ... npu2x` and `[npu]` lines without "could not
+    start" (also check logcat tags WinlatorFSR4NPU / WinlatorNpuSr for QNN errors). If it runs, compare with V37 GSR1 run 2 (t>26: avg 60.0, min 59.9,
+    worst 38 ms, cpuss-1-1 93.8 C, gpuss 73-79 C) and ask the user about image quality. If it still fails, the next suspect is the V79 vs V81 naming
+    in fsr4_qnn.c (code says libQnnHtpV81Stub, files on device are V79; the Odin 3's SoC is CQ8725S). Later: code review.
   - Leftovers, all the user's call to delete: the PC scratchpad `totk\` (XCI, NCAs, keys, Eden), `C:\tdump` (now also romfs.bin, 17 GB), WSL `/root/totk`
     (romfs + romfs.bin, ~33 GB), and a 19 MB partial dump in `eden/app/user/dump`.
 - Review notes: `android_npu_request` has no stub when TOTK_NPU is off (only called inside `#if TOTK_NPU` in exec.c, so OK). `nativeNpuPaths` is package-private (NeuralScaleNpu calls it). Present-path `pmode == 99` (env A/B only) treats NPU as no sharpening: fine.
