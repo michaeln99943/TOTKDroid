@@ -18,7 +18,9 @@
 
 #define NIN 3   // (scene copies in flight: the GPU writing one, the worker reading one, one spare)
 #define NOUT 3  // (results: the GPU reading one, the worker writing one, the newest)
-#define MAX_LAG 4  // (submissions a result may be behind the frame drawing it; older: GSR rather than a stale world)
+#define MAX_LAG 3  // (frames a result may be behind the frame drawing it; older: GSR rather than a stale world. In
+                   // frames, not submissions: a frame is several submissions, and a submission count made last
+                   // frame's result "too old" on many frames - NPU and GSR frames alternating, the world stepping back)
 
 typedef struct { VkBuffer buf; VmaAllocation mem; void *ptr; } HostBuf;
 
@@ -31,9 +33,11 @@ static int paths_gen;                 // (bumped by each npu_upscale_set_paths: 
 static uint32_t buf_w, buf_h;         // the buffers' size
 static HostBuf in[NIN], out[NOUT];
 static uint64_t in_seq[NIN];          // 0: free; else the submission copying the scene into it
+static uint64_t in_frame[NIN];        // (the frame that copy is of)
 static bool in_busy[NIN];             // (the worker is reading it)
 static uint64_t out_gpu_seq[NOUT];    // the last submission reading it
 static uint64_t out_src_seq[NOUT];    // the submission its scene came from (0: nothing in it)
+static uint64_t out_src_frame[NOUT];  // (the frame its scene came from)
 static int out_newest = -1, out_writing = -1;
 static bool session_ok;               // (the worker has a session at buf_w x buf_h)
 static bool session_alive;            // (the worker holds a session at all: the NPU may not go off before it's gone)
@@ -41,6 +45,8 @@ static bool failed;                   // (creating it failed at this size and th
 static bool requested;
 static double npu_ms_sum, copy_ms_sum;
 static int stat_n;
+static uint64_t frame_no, shown_frame;  // (frames through npu_upscale_frame; the source frame of the last result drawn)
+static int fr_new, fr_repeat, fr_gsr, fr_noslot, fr_lag_sum;  // (the per-600-frames picture stats)
 
 static double now_ms(void) {
     struct timespec ts;
@@ -116,7 +122,7 @@ static void *worker_main(void *arg) {
             continue;
         }
         if (sw != buf_w || sh != buf_h || sgen != paths_gen) { in_seq[pick] = 0; continue; }
-        uint64_t seq = in_seq[pick];
+        uint64_t seq = in_seq[pick], fr = in_frame[pick];
         in_busy[pick] = true;
         // a result slot the GPU is done reading, not the newest
         int o = -1;
@@ -154,6 +160,7 @@ static void *worker_main(void *arg) {
         out_writing = -1;
         if (ok) {
             out_src_seq[o] = seq;
+            out_src_frame[o] = fr;
             out_newest = o;
             npu_ms_sum += npu;
             copy_ms_sum += (now_ms() - t1) - (t2 - t1);
@@ -225,7 +232,7 @@ bool npu_upscale_frame(uint32_t w, uint32_t h, uint64_t seq, VkBuffer *in_buf, V
         bool ok = true;
         for (int i = 0; i < NIN; i++) { host_free(&in[i]); ok = ok && host_buf(&in[i], (uint64_t)w * h * 4, true); in_seq[i] = 0; }
         for (int i = 0; i < NOUT; i++) { host_free(&out[i]); ok = ok && host_buf(&out[i], (uint64_t)w * h * 16, false);
-                                         out_gpu_seq[i] = out_src_seq[i] = 0; }
+                                         out_gpu_seq[i] = out_src_seq[i] = out_src_frame[i] = 0; }
         out_newest = -1;
         buf_w = ok ? w : 0;
         buf_h = ok ? h : 0;
@@ -236,9 +243,25 @@ bool npu_upscale_frame(uint32_t w, uint32_t h, uint64_t seq, VkBuffer *in_buf, V
     }
     if (failed || !session_ok) { pthread_mutex_unlock(&m); return false; }
     // this frame's scene copy: a free slot (none free - the worker behind: this frame is skipped)
+    uint64_t f = ++frame_no;
     for (int i = 0; i < NIN; i++)
-        if (!in_seq[i] && !in_busy[i]) { in_seq[i] = seq; *in_buf = in[i].buf; pthread_cond_broadcast(&cv); break; }
-    bool have = out_newest >= 0 && out_src_seq[out_newest] + MAX_LAG >= seq;
+        if (!in_seq[i] && !in_busy[i]) { in_seq[i] = seq; in_frame[i] = f; *in_buf = in[i].buf; pthread_cond_broadcast(&cv); break; }
+    if (!*in_buf) fr_noslot++;
+    bool have = out_newest >= 0 && out_src_frame[out_newest] + MAX_LAG >= f;
+    if (!have) fr_gsr++;
+    else {
+        uint64_t sf = out_src_frame[out_newest];
+        if (sf == shown_frame) fr_repeat++;  // (the same picture as last frame: motion looks halved)
+        else fr_new++;
+        fr_lag_sum += (int)(f - sf);
+        shown_frame = sf;
+    }
+    if (fr_new + fr_repeat + fr_gsr == 600) {
+        LOG("[npu] frames: %d new NPU pictures, %d repeated, %d GSR (no recent result), %d not copied (worker behind); "
+            "NPU pictures %.2f frames old on average\n", fr_new, fr_repeat, fr_gsr, fr_noslot,
+            fr_new + fr_repeat ? (double)fr_lag_sum / (fr_new + fr_repeat) : 0.0);
+        fr_new = fr_repeat = fr_gsr = fr_noslot = fr_lag_sum = 0;
+    }
     if (have) {
         out_gpu_seq[out_newest] = seq;
         *out_buf = out[out_newest].buf;
