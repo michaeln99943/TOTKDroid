@@ -129,6 +129,10 @@ Model training is separate: repo `C:\dev\odin-npu-sr`, session npu-upscaler-mode
     Likely the game's stderr never reaches log_pump on this ROM, or the file only opens on a fresh start. NEXT: the user closes and reopens the app,
     then check again for the log. The user saw flicker on Turnip V39 (= upstream #170). Repo data (docs/TODO-2026-11-20.md): V37, V39 and Swap2-Turnip
     tie on fps, so V37 is the safe swap. No repo data on MrPurple Turnip builds. Pick one driver, then do both GSR1 and NPU runs on it.
+  - 2026-12-21 18:38: At the user's request, downloaded two drivers to the Odin's /sdcard/Download: `Turnip_Gen8_V37.zip` (2,767,183 B, from
+    GameNative's list, https://downloads.gamenative.app/drivers/Turnip_Gen8_V37.zip, meta author StevenMXZ, Vulkan 1.4.359) and
+    `turnip_mrpurple_T31v2-toasted.adpkg.zip` (3,493,266 B, github.com/MrPurple666/purple-turnip release T31v2, 2026-12-11, Mesa 27.0.0-T31v2,
+    libraryName vulkan.purple.so; the app reads libraryName). The user installs them from the app's driver screen. Neither tested in TotK yet.
   - Leftovers, all the user's call to delete: the PC scratchpad `totk\` (XCI, NCAs, keys, Eden), `C:\tdump` (now also romfs.bin, 17 GB), WSL `/root/totk`
     (romfs + romfs.bin, ~33 GB), and a 19 MB partial dump in `eden/app/user/dump`.
 - Review notes: `android_npu_request` has no stub when TOTK_NPU is off (only called inside `#if TOTK_NPU` in exec.c, so OK). `nativeNpuPaths` is package-private (NeuralScaleNpu calls it). Present-path `pmode == 99` (env A/B only) treats NPU as no sharpening: fine.
