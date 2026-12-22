@@ -138,6 +138,13 @@ Model training is separate: repo `C:\dev\odin-npu-sr`, session npu-upscaler-mode
     Mr Purple T31v2 (pid 5420; log: driver vulkan.purple.so loaded through adrenotools, PurpleVK 27.0.0-devel git-4679de8e41). Scene 1600x896 -> sgsr1
     1920x1080. First 32 s after t=20: avg 59.1 fps, min 45.3, worst frame 43 ms. The earlier V39 log mixes the 30 fps part and menu pauses, so it is not
     a clean baseline. NEXT: 2-min GSR1 run in one spot on Mr Purple, then NPU 2x + 50% in the same spot, same driver.
+  - 2026-12-21 18:43 RESULT, driver run 1 (Mr Purple T31v2, GSR1, 60 fps, scene 1600x896 -> 1080p, t=20..97 s, 39 samples of 2 s): avg 59.6 fps,
+    min 45.3, worst frame 76 ms, 1 sample under 58 fps. Temps at the end (sysfs thermal_zone*, milli-C): cpuss-1-1 96.1 C, cpuss-1-0 90.7, gpuss 72.9-81.8,
+    battery 26.0 C, battery 80%. The game log has no temps, so read them with adb at the end of each run. The user saw flicker earlier on V39; ask about
+    flicker on each driver. Summary command used: pull the log with `adb shell cat .../Totklog/totkrecomp-log.txt`, take `[vk] t=` lines with t>20,
+    average fps, min fps, max of "max Nms". NEXT (user's plan): the user switches to Turnip V37 and does the same GSR1 run in the same spot; compare
+    fps, worst frame, CPU/GPU temps and flicker against run 1 to pick a driver. Then NPU 2x + 50% vs GSR1 on the chosen driver. Let the Odin cool to
+    a similar start temp between runs so the comparison is fair. Downloads to delete later (user's call): Download/Turnip_Gen8_V37.zip and the T31v2 zip.
   - Leftovers, all the user's call to delete: the PC scratchpad `totk\` (XCI, NCAs, keys, Eden), `C:\tdump` (now also romfs.bin, 17 GB), WSL `/root/totk`
     (romfs + romfs.bin, ~33 GB), and a 19 MB partial dump in `eden/app/user/dump`.
 - Review notes: `android_npu_request` has no stub when TOTK_NPU is off (only called inside `#if TOTK_NPU` in exec.c, so OK). `nativeNpuPaths` is package-private (NeuralScaleNpu calls it). Present-path `pmode == 99` (env A/B only) treats NPU as no sharpening: fine.
