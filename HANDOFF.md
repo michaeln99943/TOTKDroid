@@ -113,5 +113,10 @@ Model training is separate: repo `C:\dev\odin-npu-sr`, session npu-upscaler-mode
     `C:\tdump\0100F2C0115B6000\romfs.bin` (romfs is 16,897 MB, 304,243 files; 158 MB written at 17:49, slow through WSL /mnt/c).
     NEXT: when it finishes (EXIT 0), `adb push` exefs/ and romfs.bin to `/sdcard/totk2`, compare sizes, then the user picks totk2 in the app ->
     Use them in place -> Set up. Then the NPU test. If packing stays this slow, copy romfs/ into the WSL disk first (fast ext4) and pack there.
-  - Leftovers, all the user's call to delete: the PC scratchpad `totk\` (XCI, NCAs, keys, Eden), `C:\tdump`, and a 19 MB partial dump in `eden/app/user/dump`.
+  - 2026-12-21 18:15: DONE. Packing via /mnt/c was too slow, so: Windows `tar.exe` streamed romfs/ into WSL `/root/totk` (15 min, 304,243 files),
+    romfs_tool packed it there in 43 s (EXIT 0), romfs.bin copied back to `C:\tdump\...\romfs.bin`. `adb push` to `/sdcard/totk2`: exefs (5 files) +
+    romfs.bin 17,052,625,228 bytes in 403 s (~40 MB/s); sizes match PC on all files. NEXT: the user picks `/sdcard/totk2` in "Game files folder" ->
+    Use them in place -> Set up, then the NPU test.
+  - Leftovers, all the user's call to delete: the PC scratchpad `totk\` (XCI, NCAs, keys, Eden), `C:\tdump` (now also romfs.bin, 17 GB), WSL `/root/totk`
+    (romfs + romfs.bin, ~33 GB), and a 19 MB partial dump in `eden/app/user/dump`.
 - Review notes: `android_npu_request` has no stub when TOTK_NPU is off (only called inside `#if TOTK_NPU` in exec.c, so OK). `nativeNpuPaths` is package-private (NeuralScaleNpu calls it). Present-path `pmode == 99` (env A/B only) treats NPU as no sharpening: fine.
