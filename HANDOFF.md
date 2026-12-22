@@ -124,6 +124,11 @@ Model training is separate: repo `C:\dev\odin-npu-sr`, session npu-upscaler-mode
     `[npu]` lines. Do not edit the ini while the app is open (the app rewrites it). Ini still has `frame_rate = 30`: ask for 60 so the upscalers differ.
     NEXT: the user turns on Log file + Frame rate 60, redoes the GSR1 run (2 min, one spot), then NPU 2x + Internal resolution 50% in the same spot; pull the
     log with adb, compare fps/max ms, and battery temp (`dumpsys battery`, was 25.0 C at 18:25).
+  - 2026-12-21 18:40: The user set Log file ON + Frame rate 60 mid-run (ini at 18:32) and redid the run, but NO log file exists anywhere
+    (not in Android/data/.../files, not in run-as files/, no totkrecomp* under /sdcard depth 3), and logcat still has no game lines (same pid 32134).
+    Likely the game's stderr never reaches log_pump on this ROM, or the file only opens on a fresh start. NEXT: the user closes and reopens the app,
+    then check again for the log. The user saw flicker on Turnip V39 (= upstream #170). Repo data (docs/TODO-2026-11-20.md): V37, V39 and Swap2-Turnip
+    tie on fps, so V37 is the safe swap. No repo data on MrPurple Turnip builds. Pick one driver, then do both GSR1 and NPU runs on it.
   - Leftovers, all the user's call to delete: the PC scratchpad `totk\` (XCI, NCAs, keys, Eden), `C:\tdump` (now also romfs.bin, 17 GB), WSL `/root/totk`
     (romfs + romfs.bin, ~33 GB), and a 19 MB partial dump in `eden/app/user/dump`.
 - Review notes: `android_npu_request` has no stub when TOTK_NPU is off (only called inside `#if TOTK_NPU` in exec.c, so OK). `nativeNpuPaths` is package-private (NeuralScaleNpu calls it). Present-path `pmode == 99` (env A/B only) treats NPU as no sharpening: fine.
