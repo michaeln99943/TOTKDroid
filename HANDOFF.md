@@ -145,6 +145,11 @@ Model training is separate: repo `C:\dev\odin-npu-sr`, session npu-upscaler-mode
     average fps, min fps, max of "max Nms". NEXT (user's plan): the user switches to Turnip V37 and does the same GSR1 run in the same spot; compare
     fps, worst frame, CPU/GPU temps and flicker against run 1 to pick a driver. Then NPU 2x + 50% vs GSR1 on the chosen driver. Let the Odin cool to
     a similar start temp between runs so the comparison is fair. Downloads to delete later (user's call): Download/Turnip_Gen8_V37.zip and the T31v2 zip.
+  - 2026-12-21 18:45 RESULT, driver run 2 (Turnip V37, Mesa 26.3.0-devel git-a995eaeda4, GSR1, 60 fps, same spot). Started about 2 min after run 1, so
+    the chip was still warm. t>20: avg 58.8, min 29.2, worst 235 ms, but the dips are all at t=22.9-24.9 (load-in, 294 shader compiles in one sample).
+    Fair compare with load-in cut (t>26, both from the same log method): Mr Purple 37 samples avg 60.0, min 58.2, worst frame 76 ms; V37 38 samples
+    avg 60.0, min 59.9, worst frame 38 ms. Temps at the end of V37: cpuss-1-1 93.8 C, cpuss-1-0 87.6, gpuss 73.3-78.7, battery 26.0 C. Same fps on
+    both; V37 had half the worst frame and ran 2-3 C cooler. Short runs (~75 s each), one try each. Flicker: still waiting on the user for both.
   - Leftovers, all the user's call to delete: the PC scratchpad `totk\` (XCI, NCAs, keys, Eden), `C:\tdump` (now also romfs.bin, 17 GB), WSL `/root/totk`
     (romfs + romfs.bin, ~33 GB), and a 19 MB partial dump in `eden/app/user/dump`.
 - Review notes: `android_npu_request` has no stub when TOTK_NPU is off (only called inside `#if TOTK_NPU` in exec.c, so OK). `nativeNpuPaths` is package-private (NeuralScaleNpu calls it). Present-path `pmode == 99` (env A/B only) treats NPU as no sharpening: fine.
