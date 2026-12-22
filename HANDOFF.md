@@ -204,3 +204,10 @@ Model training is separate: repo `C:\dev\odin-npu-sr`, session npu-upscaler-mode
   `[npu] paths ... model` line (bundled model), a clean NPU close on exit, and no "[npu] the NPU session was still open after 3 s".
   Told the user: normal play stays GSR 1; NPU 2x still uses today's model (looks weird) until the new one lands.
   Model session at 20:37: teacher 82.8k/100k, 38.6 dB jaggy / 41.9 smooth (bilinear 35.5/36.1, today's 31.9/38.7); ends ~21:30, students next.
+
+## 2026-12-21 21:05 - NPU 2x stutter fixed (d189d8d)
+- User: NPU 2x felt like half the frame rate at a steady 30 fps (GSR 1 was smooth).
+- Cause: MAX_LAG counted GPU submissions (several per frame), so last frame's NPU result was often "too old": NPU and GSR frames alternated.
+- Fix: MAX_LAG = 3 frames, plus an `[npu] frames:` stats line every 600 frames.
+- Device run 21:04: 598 new NPU pictures, 1 repeated, 1 GSR, 0 not copied; pictures 1.00 frame old on average. NPU 1.72 ms, copies 0.29 ms. User: "feels a lot better".
+- NPU pictures are still 1 frame behind the HUD (by design: the render thread doesn't wait for the NPU).
