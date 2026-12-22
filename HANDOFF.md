@@ -153,6 +153,13 @@ Model training is separate: repo `C:\dev\odin-npu-sr`, session npu-upscaler-mode
   - 2026-12-21 18:50 DECISION: Turnip V37 is the driver. User saw no flicker on V37 (flicker was seen on V39 before). Same 60 fps as Mr Purple, half the
     worst frame, 2-3 C cooler. NEXT: NPU 2x (Odin) + internal resolution 50% vs the GSR1 run 2 numbers above, on V37, same spot, after a cool-down.
     Read the `[npu]` lines and `[post]` line too.
+  - 2026-12-21 18:52 NPU run 1 did NOT use the NPU: log `[npu] could not start the NPU at 960x538 (qnn_dev_0x36b1): Snapdragon GSR 1 instead`.
+    logcat: linker "libcdsprpc.so ... is not accessible for the namespace clns-7", then QnnDsp "Failed to load skel 4000 / Transport layer setup
+    failed 14001", deviceCreate rc=0x36b1. npu-enable.sh had worked (/dev/fastrpc-cdsp 0666 at 18:48, cdsprpcd started). Cause: targetSdk 36 apps only
+    see public vendor libs they declare; libcdsprpc.so is in /vendor/etc/public.libraries.txt but the manifest had no <uses-native-library>. Fixed in
+    AndroidManifest.xml (required=false). APK built 18:53, not installed yet (game was open, pid 6131). That run was GSR1 at 50% (960x538 -> 1080p),
+    ~8 min with menus (worst frame 52 s), so no fair numbers; end temps cpuss-1-1 87.2 C, gpuss 55.6-60.2 C. NEXT: user closes the game, install,
+    redo the NPU 2x + 50% run on V37, check for `[npu]` success lines.
   - Leftovers, all the user's call to delete: the PC scratchpad `totk\` (XCI, NCAs, keys, Eden), `C:\tdump` (now also romfs.bin, 17 GB), WSL `/root/totk`
     (romfs + romfs.bin, ~33 GB), and a 19 MB partial dump in `eden/app/user/dump`.
 - Review notes: `android_npu_request` has no stub when TOTK_NPU is off (only called inside `#if TOTK_NPU` in exec.c, so OK). `nativeNpuPaths` is package-private (NeuralScaleNpu calls it). Present-path `pmode == 99` (env A/B only) treats NPU as no sharpening: fine.

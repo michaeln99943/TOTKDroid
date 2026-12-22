@@ -36,6 +36,10 @@
         android:enableOnBackInvokedCallback="false"
         android:hardwareAccelerated="true">
 
+        <!-- NPU upscaler: the vendor's FastRPC library is public (vendor/etc/public.libraries.txt), but apps targeting 31+
+             only see it when they ask for it; without this, QNN can't reach the CDSP (deviceCreate 14001) -->
+        <uses-native-library android:name="libcdsprpc.so" android:required="false" />
+
         <!-- SDL hints (SDL_ENV.*): landscape only (SDL would allow any orientation for a resizable window) -->
         <meta-data android:name="SDL_ENV.SDL_ORIENTATIONS" android:value="LandscapeLeft LandscapeRight" />
 
