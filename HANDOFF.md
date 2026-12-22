@@ -199,3 +199,8 @@ Model training is separate: repo `C:\dev\odin-npu-sr`, session npu-upscaler-mode
   ElementWiseAdd is already supported by fsr4_qnn.c, so the new model's residual add should load.
   Model session (npu-upscaler-model): teacher at 56.6k/100k, about 38.5 dB on jaggy frames vs 35.5 bilinear and 31.9 today's model; ends ~21:30, then the students train.
   NEXT: install this build (check `pidof` first, game closed), quick NPU 2x run to confirm exit/start still work; then the new model at /sdcard/TOTKDroid/npu_sr/ vs GSR1 at 50%.
+- 2026-12-21 20:40 INSTALLED 836060d on the Odin at 19:18 (game was closed, pidof empty). Not device-tested yet: user asked to do
+  a short NPU 2x run (play ~1 min, quit, start once more), then switch back to GSR 1. On "Run done": read the game log for the
+  `[npu] paths ... model` line (bundled model), a clean NPU close on exit, and no "[npu] the NPU session was still open after 3 s".
+  Told the user: normal play stays GSR 1; NPU 2x still uses today's model (looks weird) until the new one lands.
+  Model session at 20:37: teacher 82.8k/100k, 38.6 dB jaggy / 41.9 smooth (bilinear 35.5/36.1, today's 31.9/38.7); ends ~21:30, students next.
