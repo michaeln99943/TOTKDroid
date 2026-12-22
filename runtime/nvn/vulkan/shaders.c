@@ -773,14 +773,22 @@ static const char *builtin_src(const char *name, int *stage) {
                SGSR1_BODY;
     }
     // The NPU 2x upscaler's resizes (exec.c scene_upscale_npu): the scene to its RGBA8 input, the NPU's 2x output to the
-    // scene's place in the final image - bilinear at the pixel's centre, pc.a.xy = 1 / the target's size
+    // scene's place in the final image - bilinear at the pixel's centre, pc.a.xy = 1 / the target's size. The scene is
+    // linear float (B10G11R11): pc.a.z = 1 brings it into 8 bits on a curve (Reinhard, then gamma 2.2: the model's
+    // trained on gamma pictures, and linear 8-bit leaves a dark scene a handful of levels - bands, blocks, colour
+    // fringes), 2 takes the NPU's output back off it
     if (!strcmp(name, "npu_scale.frag")) {
         *stage = STAGE_FRAGMENT;
         return "#version 450\n"
                "layout(set = 0, binding = 0) uniform sampler2D t;\n"
                "layout(push_constant) uniform P { vec4 a; vec4 b; } pc;\n"
                "layout(location = 0) out vec4 o;\n"
-               "void main() { o = vec4(texture(t, gl_FragCoord.xy * pc.a.xy).rgb, 1.0); }\n";
+               "void main() {\n"
+               "  vec3 c = max(texture(t, gl_FragCoord.xy * pc.a.xy).rgb, vec3(0.0));\n"
+               "  if (pc.a.z == 1.0) c = pow(c / (1.0 + c), vec3(1.0 / 2.2));\n"
+               "  else if (pc.a.z == 2.0) { c = min(pow(c, vec3(2.2)), vec3(0.996)); c = c / (1.0 - c); }\n"
+               "  o = vec4(c, 1.0);\n"
+               "}\n";
     }
     // FSR 1 RCAS: contrast-adaptive sharpening of the EASU output (same size). a.x = sharpness (exp2(-stops)),
     // b.xy = image size. The lobe is limited so the result stays inside the neighbours' range; noise is damped.

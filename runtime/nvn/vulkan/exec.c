@@ -12819,7 +12819,7 @@ static bool scene_upscale_npu(VkCommandBuffer cb, VkImageView scene, const TexBa
     bool have = npu_upscale_frame(b->width, b->height, vk_pending_seq(), &nin, &nout, &rw, &rh);
     if (nin) {
         TexBackend *c = post_image(7, b->width, b->height, VK_FORMAT_R8G8B8A8_UNORM);
-        float pc[8] = {1.0f / b->width, 1.0f / b->height};
+        float pc[8] = {1.0f / b->width, 1.0f / b->height, 1.0f};  // (into 8 bits on a curve: npu_scale.frag)
         post_pass(cb, "npu_scale.frag", &scene, 1, c, pc, false);
         vk_full_barrier(cb);
         VkBufferImageCopy rg = {.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .imageExtent = {b->width, b->height, 1}};
@@ -12837,7 +12837,7 @@ static bool scene_upscale_npu(VkCommandBuffer cb, VkImageView scene, const TexBa
     VkBufferImageCopy rg = {.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .imageExtent = {rw, rh, 1}};
     vkCmdCopyBufferToImage(cb, nout, u->image, VK_IMAGE_LAYOUT_GENERAL, 1, &rg);
     VkImageView uv = post_view(u);
-    float pc[8] = {1.0f / o->width, 1.0f / o->height};
+    float pc[8] = {1.0f / o->width, 1.0f / o->height, 2.0f};  // (back off the curve)
     post_pass(cb, "npu_scale.frag", &uv, 1, o, pc, false);  // (post_pass's barrier: after the upload)
     return true;
 }

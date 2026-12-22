@@ -165,6 +165,13 @@ Model training is separate: repo `C:\dev\odin-npu-sr`, session npu-upscaler-mode
     start" (also check logcat tags WinlatorFSR4NPU / WinlatorNpuSr for QNN errors). If it runs, compare with V37 GSR1 run 2 (t>26: avg 60.0, min 59.9,
     worst 38 ms, cpuss-1-1 93.8 C, gpuss 73-79 C) and ask the user about image quality. If it still fails, the next suspect is the V79 vs V81 naming
     in fsr4_qnn.c (code says libQnnHtpV81Stub, files on device are V79; the Odin 3's SoC is CQ8725S). Later: code review.
+  - 2026-12-21 18:56 NPU RUN 2: the NPU runs (QuickSRNet 2x 960x538 -> 1920x1076 ready in 414 ms; NPU 1.75 ms + copies 0.26 ms a frame; no QNN
+    errors; overlay 60 fps, GPU 4.8 ms). Picture broken (user: "looks so weird"; screenshot): 2x2 blocks, flat colour bands, orange edge fringes.
+    Cause: the scene is linear float (format 122, B10G11R11) and npu_scale.frag wrote it straight to RGBA8 with no curve, so a dark scene got a
+    few levels and the gamma-trained model got linear input; the 8-bit result was brightened again by the game's composite.
+  - 2026-12-21 19:02 FIX installed (game closed): npu_scale.frag pc.a.z = 1 encodes (Reinhard x/(1+x), then gamma 1/2.2) going in, 2 decodes
+    coming out (exec.c scene_upscale_npu). GSR1/FSR1 untouched. NEXT: user reruns NPU 2x + 50% on V37, same spot, ~2 min; compare look with GSR1,
+    then t>26 stats and temps vs V37 GSR1 run 2. Minor: the NPU output is 1076 tall and gets resized to 1080 (bilinear).
   - Leftovers, all the user's call to delete: the PC scratchpad `totk\` (XCI, NCAs, keys, Eden), `C:\tdump` (now also romfs.bin, 17 GB), WSL `/root/totk`
     (romfs + romfs.bin, ~33 GB), and a 19 MB partial dump in `eden/app/user/dump`.
 - Review notes: `android_npu_request` has no stub when TOTK_NPU is off (only called inside `#if TOTK_NPU` in exec.c, so OK). `nativeNpuPaths` is package-private (NeuralScaleNpu calls it). Present-path `pmode == 99` (env A/B only) treats NPU as no sharpening: fine.
