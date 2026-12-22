@@ -117,6 +117,13 @@ Model training is separate: repo `C:\dev\odin-npu-sr`, session npu-upscaler-mode
     romfs_tool packed it there in 43 s (EXIT 0), romfs.bin copied back to `C:\tdump\...\romfs.bin`. `adb push` to `/sdcard/totk2`: exefs (5 files) +
     romfs.bin 17,052,625,228 bytes in 403 s (~40 MB/s); sizes match PC on all files. NEXT: the user picks `/sdcard/totk2` in "Game files folder" ->
     Use them in place -> Set up, then the NPU test.
+  - 2026-12-21 18:25: Set up done (app shows `files_in_place = 1`, extracted/romfs.link). The user installed `Turnip_Gen8_V39_Patched.zip` (app drivers folder;
+    watch upstream #170 flicker on V39, fall back to V37 if seen). The user did a 2-min GSR1 run, but NO numbers were captured: on this Odin ROM the game's
+    log lines (tag TOTKRecompAndroid, INFO) never reach logcat (even `logcat -b all` has none; only E-level system lines show). Use the file log instead:
+    in-game menu Log file ON (ini `log_file = 1`) writes `<data root>/totkrecomp.log` (or the picked folder), with `[vk] t=... fps max ...ms` every 2 s and
+    `[npu]` lines. Do not edit the ini while the app is open (the app rewrites it). Ini still has `frame_rate = 30`: ask for 60 so the upscalers differ.
+    NEXT: the user turns on Log file + Frame rate 60, redoes the GSR1 run (2 min, one spot), then NPU 2x + Internal resolution 50% in the same spot; pull the
+    log with adb, compare fps/max ms, and battery temp (`dumpsys battery`, was 25.0 C at 18:25).
   - Leftovers, all the user's call to delete: the PC scratchpad `totk\` (XCI, NCAs, keys, Eden), `C:\tdump` (now also romfs.bin, 17 GB), WSL `/root/totk`
     (romfs + romfs.bin, ~33 GB), and a 19 MB partial dump in `eden/app/user/dump`.
 - Review notes: `android_npu_request` has no stub when TOTK_NPU is off (only called inside `#if TOTK_NPU` in exec.c, so OK). `nativeNpuPaths` is package-private (NeuralScaleNpu calls it). Present-path `pmode == 99` (env A/B only) treats NPU as no sharpening: fine.
