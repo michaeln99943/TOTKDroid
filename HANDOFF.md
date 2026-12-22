@@ -133,6 +133,11 @@ Model training is separate: repo `C:\dev\odin-npu-sr`, session npu-upscaler-mode
     GameNative's list, https://downloads.gamenative.app/drivers/Turnip_Gen8_V37.zip, meta author StevenMXZ, Vulkan 1.4.359) and
     `turnip_mrpurple_T31v2-toasted.adpkg.zip` (3,493,266 B, github.com/MrPurple666/purple-turnip release T31v2, 2026-12-11, Mesa 27.0.0-T31v2,
     libraryName vulkan.purple.so; the app reads libraryName). The user installs them from the app's driver screen. Neither tested in TotK yet.
+  - 2026-12-21 18:45: FOUND THE LOG. The user's picked log folder is on the SD card: `/storage/126F-8ABD/Totklog/totkrecomp-log.txt` (and
+    `totkrecomp-log-previous.txt`), readable with plain `adb shell cat`. (Found via `run-as com.totkrecompandroid ls -l /proc/<pid>/fd`.) The user is now on
+    Mr Purple T31v2 (pid 5420; log: driver vulkan.purple.so loaded through adrenotools, PurpleVK 27.0.0-devel git-4679de8e41). Scene 1600x896 -> sgsr1
+    1920x1080. First 32 s after t=20: avg 59.1 fps, min 45.3, worst frame 43 ms. The earlier V39 log mixes the 30 fps part and menu pauses, so it is not
+    a clean baseline. NEXT: 2-min GSR1 run in one spot on Mr Purple, then NPU 2x + 50% in the same spot, same driver.
   - Leftovers, all the user's call to delete: the PC scratchpad `totk\` (XCI, NCAs, keys, Eden), `C:\tdump` (now also romfs.bin, 17 GB), WSL `/root/totk`
     (romfs + romfs.bin, ~33 GB), and a 19 MB partial dump in `eden/app/user/dump`.
 - Review notes: `android_npu_request` has no stub when TOTK_NPU is off (only called inside `#if TOTK_NPU` in exec.c, so OK). `nativeNpuPaths` is package-private (NeuralScaleNpu calls it). Present-path `pmode == 99` (env A/B only) treats NPU as no sharpening: fine.
