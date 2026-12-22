@@ -177,6 +177,12 @@ Model training is separate: repo `C:\dev\odin-npu-sr`, session npu-upscaler-mode
     still stair-stepped with dark specks along them. Not plain pixel doubling (only 6.8% of horizontal pairs identical), so the model runs but
     adds little; likely the QuickSRNet Small model's own quality (from the Eden fork; model work is in C:\dev\odin-npu-sr). Not fixable in the
     recomp's glue. Waiting on the user's call: model work vs keep GSR1.
+  - 2026-12-21 19:10 Model work (C:\dev\odin-npu-sr, session npu-upscaler-model) already explains run 3: its HANDOFF measured today's QuickSRNet
+    LOSING to bilinear on jaggy (no-AA) input (31.9 vs 35.6 dB): it sharpens stair-steps. A new teacher/student model is training to fix that
+    (teacher at step ~54k/100k at 19:10, ~0.18 s/step; students after). The new model ships as a .wpack, which this app already loads
+    (files/npu_sr/quicksrnet_small_2x.wpack) - but its converter adds a signed residual + ElementWiseAdd, so fsr4_qnn.c's wpack loader may need
+    that op/tensor kind. Its renders are gamma PNGs, so the 1b844c4 gamma curve stays right. NEXT here: GSR1 stays the setting; when the new
+    .wpack is ready, check the loader handles it, copy it to the Odin (game closed), rerun NPU 2x at 50% vs GSR1. Then the code review.
   - Leftovers, all the user's call to delete: the PC scratchpad `totk\` (XCI, NCAs, keys, Eden), `C:\tdump` (now also romfs.bin, 17 GB), WSL `/root/totk`
     (romfs + romfs.bin, ~33 GB), and a 19 MB partial dump in `eden/app/user/dump`.
 - Review notes: `android_npu_request` has no stub when TOTK_NPU is off (only called inside `#if TOTK_NPU` in exec.c, so OK). `nativeNpuPaths` is package-private (NeuralScaleNpu calls it). Present-path `pmode == 99` (env A/B only) treats NPU as no sharpening: fine.
