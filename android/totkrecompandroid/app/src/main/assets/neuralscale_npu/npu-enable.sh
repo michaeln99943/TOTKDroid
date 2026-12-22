@@ -65,6 +65,22 @@ wait_state() { # <expected> <tenths>
 [ "$(uname -r)" = "$KERNEL" ] || say 0 "skip reason=kernel-$(uname -r)"
 [ "$(getprop ro.soc.model)" = "$SOC" ] || say 0 "skip reason=soc-$(getprop ro.soc.model)"
 
+# Save what we change, once, before changing anything: the node modes, and whether the DSP, the module and
+# cdsprpcd were off - npu-disable.sh undoes only what this script did, so a DSP another app (our Winlator or
+# Eden forks) switched on stays on. A state file left by a session whose disable never ran already holds the
+# original values; the nodes may be 0666 by now, so it is not rewritten.
+if [ ! -f "$STATE" ]; then
+    {
+        echo "v2"
+        for n in $NODES; do
+            [ -e "$n" ] && echo "mode $(stat -c %a "$n" 2>/dev/null) $n"
+        done
+        [ "$(state)" = running ] || echo "dsp started"
+        grep -q "^$MODULE " /proc/modules || echo "module loaded"
+        [ "$(getprop init.svc.vendor.cdsprpcd)" = running ] || echo "cdsprpcd started"
+    } > "$STATE.new" 2>/dev/null && mv "$STATE.new" "$STATE" || say 1 "fail reason=state-file"
+fi
+
 st=$(state)
 if [ "$st" != running ]; then
     if [ -z "$(rpdir)" ] && ! grep -q "^$MODULE " /proc/modules; then
@@ -93,17 +109,6 @@ if [ "$st" != running ]; then
     fi
     st=$(state)
     [ "$st" = running ] || say 1 "fail state=$st"
-fi
-
-# Save what we change, once. A state file left by a session whose disable never ran already holds the
-# original values; the nodes may be 0666 by now, so it is not rewritten.
-if [ ! -f "$STATE" ]; then
-    {
-        for n in $NODES; do
-            [ -e "$n" ] && echo "mode $(stat -c %a "$n" 2>/dev/null) $n"
-        done
-        [ "$(getprop init.svc.vendor.cdsprpcd)" = running ] || echo "cdsprpcd started"
-    } > "$STATE.new" 2>/dev/null && mv "$STATE.new" "$STATE" || say 1 "fail reason=state-file"
 fi
 
 # The QNN runtime opens these from the app's user

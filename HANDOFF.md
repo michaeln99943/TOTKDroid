@@ -186,3 +186,16 @@ Model training is separate: repo `C:\dev\odin-npu-sr`, session npu-upscaler-mode
   - Leftovers, all the user's call to delete: the PC scratchpad `totk\` (XCI, NCAs, keys, Eden), `C:\tdump` (now also romfs.bin, 17 GB), WSL `/root/totk`
     (romfs + romfs.bin, ~33 GB), and a 19 MB partial dump in `eden/app/user/dump`.
 - Review notes: `android_npu_request` has no stub when TOTK_NPU is off (only called inside `#if TOTK_NPU` in exec.c, so OK). `nativeNpuPaths` is package-private (NeuralScaleNpu calls it). Present-path `pmode == 99` (env A/B only) treats NPU as no sharpening: fine.
+- 2026-12-21 ~19:40 CODE REVIEW of the fork's code (974d9c9..HEAD), 10 findings. Top 5 FIXED (built, NOT installed or device-tested yet):
+  1. Exit race: `npu_upscale_set_paths("","")` now waits (max 3 s) until the worker has closed its QNN session before Java switches the CDSP off.
+  2. `npu-disable.sh` undoes only what `npu-enable.sh` did: enable writes its state file (now with "v2", "dsp started", "module loaded") BEFORE changing
+     anything; disable stops the DSP / rmmods only if ours. A DSP our Winlator/Eden forks switched on stays on. Old state files without "v2": stop + rmmod as before.
+  3. New model without the overwrite: put it at `/sdcard/TOTKDroid/npu_sr/quicksrnet_small_2x.wpack`. Each start copies it to files/npu_sr/custom.wpack and
+     uses it in place of the bundled one. The game log's `[npu] paths ... , model <path>` line shows which model ran.
+  4. `npu_sr.c` refuses a model that isn't RGBA8: in_c/out_c must be 4, exactly one u8 input and one u8 output tensor, no signed I/O. The bundled model passes.
+  5. onDestroy no longer blocks the UI thread on the disable script (`NeuralScaleNpu.stopInBackground`).
+  Not fixed (lower): alloc failure retries every frame (npu_upscale.c buf_w=0); the "copies" stat leaves out the input memcpy, so the 0.26 ms reported earlier is low;
+  0666 device nodes while the NPU is on; two CPU copies a frame even though fsr4_qnn has a zero-copy AHB path; three "once" guards mean no retry after a failed start.
+  ElementWiseAdd is already supported by fsr4_qnn.c, so the new model's residual add should load.
+  Model session (npu-upscaler-model): teacher at 56.6k/100k, about 38.5 dB on jaggy frames vs 35.5 bilinear and 31.9 today's model; ends ~21:30, then the students train.
+  NEXT: install this build (check `pidof` first, game closed), quick NPU 2x run to confirm exit/start still work; then the new model at /sdcard/TOTKDroid/npu_sr/ vs GSR1 at 50%.

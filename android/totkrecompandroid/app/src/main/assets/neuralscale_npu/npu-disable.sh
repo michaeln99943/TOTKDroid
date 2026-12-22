@@ -45,13 +45,25 @@ restore_panic() {
 }
 trap restore_panic EXIT INT TERM HUP
 
-cdsprpcd_ours=0
-[ -f "$STATE" ] && grep -qx "cdsprpcd started" "$STATE" && cdsprpcd_ours=1
+# What npu-enable.sh changed (its state file). No file: it changed nothing. A file without "v2" is from an
+# older enable that didn't record the DSP and the module: both count as ours, as before.
+cdsprpcd_ours=0 dsp_ours=0 module_ours=0
+if [ -f "$STATE" ]; then
+    grep -qx "cdsprpcd started" "$STATE" && cdsprpcd_ours=1
+    if grep -qx "v2" "$STATE"; then
+        grep -qx "dsp started" "$STATE" && dsp_ours=1
+        grep -qx "module loaded" "$STATE" && module_ours=1
+    else
+        dsp_ours=1 module_ours=1
+    fi
+fi
 # The helper holds the DSP open, so it goes before the stop. Without a state file we never started it.
 [ "$cdsprpcd_ours" = 1 ] && stop vendor.cdsprpcd 2>/dev/null
 
 st=$(state)
+[ "$dsp_ours" = 1 ] || st=skip  # (on before the game: left on)
 case "$st" in
+    skip) ;;
     running)
         d=$(rpdir)
         echo stop > "$d/state" 2>/dev/null
@@ -66,7 +78,7 @@ case "$st" in
     *) say 1 "fail state=$st" ;;
 esac
 
-if grep -q "^$MODULE " /proc/modules; then
+if [ "$module_ours" = 1 ] && grep -q "^$MODULE " /proc/modules; then
     cat /proc/sys/kernel/panic_on_oops > "$RMMOD_PANIC" 2>/dev/null
     echo 0 > /proc/sys/kernel/panic_on_oops 2>/dev/null
     if [ "$(cat /proc/sys/kernel/panic_on_oops 2>/dev/null)" = 0 ]; then

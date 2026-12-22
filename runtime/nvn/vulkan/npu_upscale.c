@@ -36,6 +36,7 @@ static uint64_t out_gpu_seq[NOUT];    // the last submission reading it
 static uint64_t out_src_seq[NOUT];    // the submission its scene came from (0: nothing in it)
 static int out_newest = -1, out_writing = -1;
 static bool session_ok;               // (the worker has a session at buf_w x buf_h)
+static bool session_alive;            // (the worker holds a session at all: the NPU may not go off before it's gone)
 static bool failed;                   // (creating it failed at this size and these paths: GSR until either changes)
 static bool requested;
 static double npu_ms_sum, copy_ms_sum;
@@ -83,6 +84,8 @@ static void *worker_main(void *arg) {
             wl_npu_sr_destroy(s);
             s = NULL;
             pthread_mutex_lock(&m);
+            session_alive = false;
+            pthread_cond_broadcast(&cv);  // (npu_upscale_set_paths waits for this)
             continue;
         }
         bool want_session = qnn_dir[0] && buf_w && !failed && (!s || sw != buf_w || sh != buf_h || sgen != paths_gen);
@@ -106,6 +109,8 @@ static void *worker_main(void *arg) {
             else LOG("[npu] could not start the NPU at %ux%u (%s): Snapdragon GSR 1 instead\n", w, h, wl_npu_sr_last_error());
             pthread_mutex_lock(&m);
             sw = w; sh = h; sgen = gen;
+            session_alive = s != NULL;
+            pthread_cond_broadcast(&cv);
             if (!s) failed = true;
             session_ok = s && sw == buf_w && sh == buf_h && sgen == paths_gen;
             continue;
@@ -164,6 +169,8 @@ static void *worker_main(void *arg) {
             wl_npu_sr_destroy(s);
             s = NULL;
             session_ok = false;
+            session_alive = false;
+            pthread_cond_broadcast(&cv);
         }
     }
     return NULL;
@@ -177,9 +184,18 @@ void npu_upscale_set_paths(const char *q, const char *w) {
     failed = false;
     session_ok = false;
     out_newest = -1;
-    pthread_cond_signal(&cv);
+    pthread_cond_broadcast(&cv);
+    // Cleared (Java is about to switch the NPU off): wait until the worker has let go of its session - a run in flight
+    // or a session still open when the CDSP stops can hang or crash it. (Bounded: a GPU wait of up to 0.5 s, a run.)
+    if (!qnn_dir[0]) {
+        struct timespec until;
+        clock_gettime(CLOCK_REALTIME, &until);
+        until.tv_sec += 3;
+        while (session_alive && pthread_cond_timedwait(&cv, &m, &until) == 0) {}
+        if (session_alive) LOG("[npu] the NPU session was still open after 3 s\n");
+    }
     pthread_mutex_unlock(&m);
-    LOG("[npu] paths %s\n", qnn_dir[0] ? qnn_dir : "cleared");
+    LOG("[npu] paths %s%s%s\n", qnn_dir[0] ? qnn_dir : "cleared", wpack[0] ? ", model " : "", wpack);
 }
 
 bool npu_upscale_frame(uint32_t w, uint32_t h, uint64_t seq, VkBuffer *in_buf, VkBuffer *out_buf, uint32_t *out_w,
@@ -215,13 +231,13 @@ bool npu_upscale_frame(uint32_t w, uint32_t h, uint64_t seq, VkBuffer *in_buf, V
         buf_h = ok ? h : 0;
         failed = !ok;
         session_ok = false;
-        pthread_cond_signal(&cv);
+        pthread_cond_broadcast(&cv);
         if (!ok) LOG("[npu] no memory for the %ux%u buffers: Snapdragon GSR 1 instead\n", w, h);
     }
     if (failed || !session_ok) { pthread_mutex_unlock(&m); return false; }
     // this frame's scene copy: a free slot (none free - the worker behind: this frame is skipped)
     for (int i = 0; i < NIN; i++)
-        if (!in_seq[i] && !in_busy[i]) { in_seq[i] = seq; *in_buf = in[i].buf; pthread_cond_signal(&cv); break; }
+        if (!in_seq[i] && !in_busy[i]) { in_seq[i] = seq; *in_buf = in[i].buf; pthread_cond_broadcast(&cv); break; }
     bool have = out_newest >= 0 && out_src_seq[out_newest] + MAX_LAG >= seq;
     if (have) {
         out_gpu_seq[out_newest] = seq;

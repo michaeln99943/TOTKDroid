@@ -100,6 +100,9 @@ static int nsr_patch(uint8_t *wpk, size_t sz, int w, int h) {
     NsrHeader hdr;
     memcpy(&hdr, wpk, sizeof hdr);
     if (hdr.magic != NSR_MAGIC || hdr.version != 1u) { nsr_err("wpack_hdr"); return 0; }
+    // The callers' buffers are RGBA8 in and out (npu_upscale.c, exec.c): a model with other channels or signed
+    // input / output would read garbled colours or have the NPU write past its output slot
+    if (hdr.in_c != 4u || hdr.out_c != 4u) { nsr_err("wpack_channels_%u_%u", hdr.in_c, hdr.out_c); return 0; }
     size_t tensors_off = sizeof(NsrHeader) + NSR_PASS0_BYTES;
     size_t ops_off = tensors_off + (size_t)hdr.num_tensors * sizeof(NsrTensor);
     size_t payload_off = ops_off + (size_t)hdr.num_ops * sizeof(NsrOp);
@@ -109,11 +112,19 @@ static int nsr_patch(uint8_t *wpk, size_t sz, int w, int h) {
         return 0;
     }
     uint32_t old_ih = hdr.in_h, old_iw = hdr.in_w, old_oh = hdr.out_h, old_ow = hdr.out_w;
+    int n_in = 0, n_out = 0;
     for (uint32_t i = 0; i < hdr.num_tensors; i++) {
         NsrTensor t;
         uint8_t *rec = wpk + tensors_off + (size_t)i * sizeof(NsrTensor);
         memcpy(&t, rec, sizeof t);
         if (t.rank > 4u) { nsr_err("wpack_rank%u", i); return 0; }
+        // the app's tensors (fsr4_qnn.c WPK_TK_*): one unsigned 8-bit input and output, 4 channels; no signed ones
+        if (t.kind == 5u || t.kind == 6u) { nsr_err("wpack_signed_io%u", i); return 0; }
+        if (t.kind == 0u || t.kind == 1u) {
+            if (t.rank != 4u || t.dims[3] != 4u) { nsr_err("wpack_io%u_channels", i); return 0; }
+            if (t.kind == 0u) n_in++;
+            else n_out++;
+        }
         int is_static = t.kind == 3u || t.kind == 4u || t.kind == 8u || t.kind == 9u || t.kind == 10u;
         if (is_static) {
             if (t.data_offset > hdr.payload_bytes || t.data_size > hdr.payload_bytes - t.data_offset) {
@@ -135,6 +146,7 @@ static int nsr_patch(uint8_t *wpk, size_t sz, int w, int h) {
         }
         memcpy(rec, &t, sizeof t);
     }
+    if (n_in != 1 || n_out != 1) { nsr_err("wpack_io_%d_%d", n_in, n_out); return 0; }
     hdr.in_h = (uint32_t)h;
     hdr.in_w = (uint32_t)w;
     hdr.out_h = (uint32_t)h * 2u;

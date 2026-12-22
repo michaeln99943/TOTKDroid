@@ -28,6 +28,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * QNN runtime files (Qualcomm's, never bundled): libQnn*.so from /sdcard/WinlatorOdin/qnn/ and its adsp/ subfolder are
  * copied to app storage (dlopen needs internal storage).
  *
+ * The model: the bundled one, or a newer quicksrnet_small_2x.wpack put in /sdcard/TOTKDroid/npu_sr/ (copied in at
+ * each start, in place of the bundled one, which would otherwise overwrite it).
+ *
  * Only asked for (request) when the upscaler is NPU 2x; nothing else here runs but stopLeftover's marker check.
  */
 public final class NeuralScaleNpu {
@@ -42,6 +45,8 @@ public final class NeuralScaleNpu {
     private static final String SESSION_MARKER = "npu_session";
 
     private static final File QNN_IMPORT_DIR = new File(Environment.getExternalStorageDirectory(), "WinlatorOdin/qnn");
+    private static final File WPACK_IMPORT = new File(Environment.getExternalStorageDirectory(), "TOTKDroid/npu_sr/" + WPACK_NAME);
+    private static final String WPACK_CUSTOM_NAME = "custom.wpack";
     private static final String[] QNN_REQUIRED = {"libQnnHtp.so", "libQnnSystem.so", "libQnnHtpPrepare.so", "libQnnHtpV79Stub.so"};
     private static final String QNN_SKEL = "libQnnHtpV79Skel.so";
 
@@ -97,7 +102,12 @@ public final class NeuralScaleNpu {
                 return null;
             }
             File wpack = new File(root, WPACK_NAME);
-            copyAsset(context, WPACK_ASSET, wpack);
+            File custom = new File(root, WPACK_CUSTOM_NAME);
+            if (WPACK_IMPORT.isFile() && copyFile(WPACK_IMPORT, custom)) {
+                wpack = custom;
+                Log.i(TAG, "Model: " + WPACK_IMPORT.getPath() + " (" + custom.length() + " bytes)");
+            }
+            else copyAsset(context, WPACK_ASSET, wpack);
             File scriptDir = new File(root, "scripts");
             String[] names = context.getAssets().list(ASSETS_DIR);
             if (names != null) for (String name : names) copyAsset(context, ASSETS_DIR + "/" + name, new File(scriptDir, name));
@@ -122,6 +132,15 @@ public final class NeuralScaleNpu {
         catch (Throwable e) {
             Log.w(TAG, "NPU switch-off did not finish in time, the next app start retries", e);
         }
+    }
+
+    /**
+     * At app end, from the UI thread: stop() on a thread of its own, so a slow script (or an enable still running ahead
+     * of it) can't freeze the UI. If the process dies first, the marker stays and the next start switches off.
+     */
+    public static void stopInBackground(Context context) {
+        Context appContext = context.getApplicationContext();
+        new Thread(() -> stop(appContext), TAG + "-stop").start();
     }
 
     /** At app start: only checks for the marker (no PServer call without it), then switches off in the background. */
@@ -231,6 +250,24 @@ public final class NeuralScaleNpu {
             }
             else tmp.delete();
         }
+    }
+
+    private static boolean copyFile(File src, File dst) {
+        dst.getParentFile().mkdirs();
+        File tmp = new File(dst.getParentFile(), dst.getName() + ".tmp");
+        try (InputStream in = new FileInputStream(src); OutputStream out = new FileOutputStream(tmp)) {
+            byte[] buffer = new byte[1 << 16];
+            int length;
+            while ((length = in.read(buffer)) > 0) out.write(buffer, 0, length);
+        }
+        catch (Exception e) {
+            tmp.delete();
+            Log.w(TAG, "Could not read " + src.getPath() + ", using the bundled model", e);
+            return false;
+        }
+        if (tmp.renameTo(dst)) return true;
+        tmp.delete();
+        return false;
     }
 
     private static void copyAsset(Context context, String asset, File dst) throws IOException {

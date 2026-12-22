@@ -100,11 +100,11 @@ public class TOTKRecompAndroidActivity extends SDLActivity {
     @Override
     protected void onDestroy() {
         try {
-            nativeNpuPaths("", "");  // (no paths while the NPU goes off)
+            nativeNpuPaths("", "");  // (no paths while the NPU goes off: returns once the NPU session is closed, 3 s at most)
         } catch (Throwable e) {  // (the native library isn't loaded)
             Log.w(TAG, "nativeNpuPaths: " + e);
         }
-        NeuralScaleNpu.stop(getApplicationContext());
+        NeuralScaleNpu.stopInBackground(getApplicationContext());  // (the script can take seconds: not on the UI thread)
         super.onDestroy();
     }
 
