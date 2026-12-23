@@ -229,3 +229,11 @@ Model training is separate: repo `C:\dev\odin-npu-sr`, session npu-upscaler-mode
 - Older frames lined up (clean rerun, still scenes): 2 frames +1.28 dB, 4 frames +3.05 dB, 4 misaligned +1.93 dB; won all 24 views. Needs emulator camera jitter + motion data; TotK is the easiest place to try. Bigger project - waiting on user yes/no.
 - 720p model (Winlator, model session): training-start flaw found and fixed (channels dying). Corrected 720p size test running. Never run on the Odin yet; needs Odin plugged in, Winlator closed.
 - Still open: Mark 1 vs Mark 2 question for the user.
+
+## 2026-12-23 ~07:20 - morning model status
+- Mark 3 done (PC tests): smooth-scenery 27.00 dB vs Mark 2 26.87; fine detail 63% vs 56%; but white dots 306/M px vs Mark 2 144. Menu text slightly worse than Mark 2.
+- White-dot fix training (step 7,500 of 8,000); early PC scores ~90% fewer dots, same quality. If it holds on game screenshots it becomes Mark 4.
+- 720p models (720p->1080p direct, Winlator): Light -0.18 dB at ~1/3 work, Middle -0.08 dB at ~1/2, Full -0.03 dB same work. Training restarted from step 10,000 with channel repair, expected ~noon.
+- Winlator build with Original/Mark 1/2/3 ready, not installed: Odin not connected.
+- Next for TotK: Odin plugged in, game closed, put Mark 3 or Mark 4 .wpack at /sdcard/TOTKDroid/npu_sr/quicksrnet_small_2x.wpack, run NPU 2x at 50% vs GSR 1, read `[npu] frames:` and NPU ms lines. Probably wait for Mark 4.
+- Still waiting on user: older-frames project yes/no; Mark 1 vs Mark 2 question.
