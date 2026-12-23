@@ -211,3 +211,9 @@ Model training is separate: repo `C:\dev\odin-npu-sr`, session npu-upscaler-mode
 - Fix: MAX_LAG = 3 frames, plus an `[npu] frames:` stats line every 600 frames.
 - Device run 21:04: 598 new NPU pictures, 1 repeated, 1 GSR, 0 not copied; pictures 1.00 frame old on average. NPU 1.72 ms, copies 0.29 ms. User: "feels a lot better".
 - NPU pictures are still 1 frame behind the HUD (by design: the render thread doesn't wait for the NPU).
+
+## 2026-12-22 ~23:00 - waiting on Mark 3
+- NPU 2x on the Odin: smooth after d189d8d (see above). Normal play can stay GSR 1 until Mark 3 is compared.
+- Model session (npu-upscaler-model, local_dda487e2..., C:\dev\odin-npu-sr): found black-card leaves and noisy shadows in the training scenes; re-rendered 528 new scenes (all pass a damage check). Training tests are past step 3,000 of 14,000 and finish a little after midnight. Mark 3 is expected about 5-7 AM. Leave the PC on and awake.
+- Its open question for the user: compare Mark 1 vs Mark 2 in a game - which looks better, any shimmer or bright outlines? (It sets how sharp Mark 3 gets.) No answer yet.
+- Next here: when Mark 3's .wpack is ready, put it at /sdcard/TOTKDroid/npu_sr/quicksrnet_small_2x.wpack (game closed), run NPU 2x at 50% vs GSR 1, read the `[npu] frames:` and `[npu] ... NPU x ms` lines, and make no quality or speed claim without those numbers.
