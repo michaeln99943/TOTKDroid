@@ -222,3 +222,10 @@ Model training is separate: repo `C:\dev\odin-npu-sr`, session npu-upscaler-mode
 - Idea tests done. Best mix gains only ~0.1 dB on scenery (new scenes helped most; hard-spot weighting a little; averaged weights hurt and were dropped). Expect Mark 3 to look close to Mark 2.
 - Full Mark 3 round running (80,000 steps), now expected about 7-9 AM. Two-frame model (16,000 steps) still level with one frame; its answer due ~1:30-2 AM.
 - Mark 1 vs Mark 2 question for the user still open. Next steps unchanged (see entry above).
+
+## 2026-12-23 ~04:30 - overnight model status
+- Mark 3 at step 47,500 of 80,000, no errors, expected ~6 AM. When ready: game closed, put .wpack at /sdcard/TOTKDroid/npu_sr/quicksrnet_small_2x.wpack, run NPU 2x at 50% vs GSR 1, read `[npu] frames:` and NPU ms lines.
+- Idea ranking (PC tests only): texture tweak best single-frame gain (Mark 1 +1.05-1.3 dB, Mark 2 +0.2-0.4 dB on textures, no extra NPU work). Edge data from emulator only ~+0.15 dB, not worth it alone.
+- Older frames lined up (clean rerun, still scenes): 2 frames +1.28 dB, 4 frames +3.05 dB, 4 misaligned +1.93 dB; won all 24 views. Needs emulator camera jitter + motion data; TotK is the easiest place to try. Bigger project - waiting on user yes/no.
+- 720p model (Winlator, model session): training-start flaw found and fixed (channels dying). Corrected 720p size test running. Never run on the Odin yet; needs Odin plugged in, Winlator closed.
+- Still open: Mark 1 vs Mark 2 question for the user.
