@@ -217,3 +217,8 @@ Model training is separate: repo `C:\dev\odin-npu-sr`, session npu-upscaler-mode
 - Model session (npu-upscaler-model, local_dda487e2..., C:\dev\odin-npu-sr): found black-card leaves and noisy shadows in the training scenes; re-rendered 528 new scenes (all pass a damage check). Training tests are past step 3,000 of 14,000 and finish a little after midnight. Mark 3 is expected about 5-7 AM. Leave the PC on and awake.
 - Its open question for the user: compare Mark 1 vs Mark 2 in a game - which looks better, any shimmer or bright outlines? (It sets how sharp Mark 3 gets.) No answer yet.
 - Next here: when Mark 3's .wpack is ready, put it at /sdcard/TOTKDroid/npu_sr/quicksrnet_small_2x.wpack (game closed), run NPU 2x at 50% vs GSR 1, read the `[npu] frames:` and `[npu] ... NPU x ms` lines, and make no quality or speed claim without those numbers.
+
+## 2026-12-23 ~01:00 - Mark 3 training
+- Idea tests done. Best mix gains only ~0.1 dB on scenery (new scenes helped most; hard-spot weighting a little; averaged weights hurt and were dropped). Expect Mark 3 to look close to Mark 2.
+- Full Mark 3 round running (80,000 steps), now expected about 7-9 AM. Two-frame model (16,000 steps) still level with one frame; its answer due ~1:30-2 AM.
+- Mark 1 vs Mark 2 question for the user still open. Next steps unchanged (see entry above).
