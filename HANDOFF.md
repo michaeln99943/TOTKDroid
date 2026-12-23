@@ -237,3 +237,9 @@ Model training is separate: repo `C:\dev\odin-npu-sr`, session npu-upscaler-mode
 - Winlator build with Original/Mark 1/2/3 ready, not installed: Odin not connected.
 - Next for TotK: Odin plugged in, game closed, put Mark 3 or Mark 4 .wpack at /sdcard/TOTKDroid/npu_sr/quicksrnet_small_2x.wpack, run NPU 2x at 50% vs GSR 1, read `[npu] frames:` and NPU ms lines. Probably wait for Mark 4.
 - Still waiting on user: older-frames project yes/no; Mark 1 vs Mark 2 question.
+
+## 2026-12-23 ~11:10 - new Mark 3 on the Odin for TotK
+- Names changed by the user: Mark 3 = the white-dot fix (odin-npu-sr runs/wpack/mark3.wpack, sha256 2f317486...), Mark 4 = the coming 720p->1080p model.
+- Pushed new Mark 3 to /sdcard/TOTKDroid/npu_sr/quicksrnet_small_2x.wpack with TotK closed; hash checked. Old Mark 2 (f17deae6...) kept as mark2.wpack.bak in the same folder (to go back: copy it over the .wpack).
+- Not run in the game yet. Next: user plays NPU 2x at 50%, then read `[npu] frames:` and NPU ms lines and compare with GSR 1. Ask about white dots.
+- Other apps: Winlator has new Mark 3 (98d2811). Eden and Xendroid+ do NOT yet; the model session does them after Winlator is confirmed good.
