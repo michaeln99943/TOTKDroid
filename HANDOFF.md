@@ -279,3 +279,11 @@ Model training is separate: repo `C:\dev\odin-npu-sr`, session npu-upscaler-mode
   glitter guard) and the HDR look.
 - Model session noted the grid too (odin-npu-sr 4e8449f). Mark 3 / Mark 4 for Eden and Xendroid+: the user decides, nothing added.
 - The 4-frame model check in TOTKDroid: on hold, needs the user's yes.
+
+### 2026-12-24 01:15 - 5dd2a71 installed on the Odin
+
+TotK was closed (pidof empty), `adb install -r` succeeded, lastUpdateTime 2026-12-24 01:15:04. Settings at that time:
+upscaler npu, resolution 75%, output 1080. Mark 4, the glitter guard and HDR look are still not checked in the game.
+Mark 4 sizes, from the code (not tested in the game): any even scene size from 16x16 up to 1920x1080. An odd size gets
+the bundled 2x model, a larger one GSR 1. At 1080 output: 50% = 960x538 and 75% = 1440x806 are even; 25% should come
+out 269 high (odd). At Match display and above there is nothing to enlarge, so no upscaler runs.
