@@ -307,3 +307,10 @@ out 269 high (odd). At Match display and above there is nothing to enlarge, so n
 480x270 0.42 ms, 960x538 1.09, 1440x806 1.99, 1600x896 2.31, 1920x1080 4.36, 2560x1440 5.72 ms. Double check with the
 final Mark 4 (same picture, 12 runs): off by more than 16 levels 927 -> 27 pixels a frame (guard alone 89), by more
 than 8 2913 -> 130. Still not checked: the double check and odd sizes in the game.
+
+**Next steps (2026-12-24):**
+1. The user plays with NPU double check on (Video settings), glitter guard off, Internal resolution 75%.
+2. Then read `[npu]` in /storage/126F-8ABD/Totklog/totkrecomp-log.txt: "double check on", NPU ms (about 5.4 expected), new /
+   repeated / GSR frames. Ask about sparkles in motion, the dot grid, the HDR look and heat.
+3. User decides: double check in Winlator, and Mark 4 (with or without it) in Eden and Xendroid+. Nothing added there yet;
+   the model session (odin-npu-sr fefc77c) has the notes.
