@@ -19,6 +19,7 @@
 #endif
 
 #include "vk.h"
+#include "../../settings.h"
 #include "../astc.h"
 #include "../tex_hash.h"
 #include "../renderer.h"
@@ -3128,6 +3129,11 @@ static VkSampler make_sampler(const NvnSamplerDesc *d, bool compare) {
     if (mf <= 1) si.maxLod = si.minLod + 0.25f;  // not mipmapped: stay on the base level
     if (si.maxLod < si.minLod) si.maxLod = si.minLod;
     si.mipLodBias = d->lod_bias;
+    // Texture detail (Settings > Video, off by default): slightly sharper textures on mipmapped samplers, which a lower
+    // internal resolution and an upscaler leave blurry. Read once, at the first sampler: it applies from the next start
+    static int tdetail = -1;
+    if (tdetail < 0) tdetail = g_settings.tex_detail;
+    if (tdetail && mf > 1) si.mipLodBias += tdetail == 2 ? -0.5f : -0.25f;
     if (d->max_aniso > 1) { si.anisotropyEnable = VK_TRUE; si.maxAnisotropy = fminf(d->max_aniso, 16); }
     static float lodmin = -1;
     if (lodmin < 0) lodmin = getenv("LARECOMP_LOD_MIN") ? (float)atof(getenv("LARECOMP_LOD_MIN")) : 0;

@@ -790,6 +790,49 @@ static const char *builtin_src(const char *name, int *stage) {
                "  o = vec4(c, 1.0);\n"
                "}\n";
     }
+    // The NPU upscaler's output for RGB models (Mark 3, Mark 4) and the glitter guard (exec.c scene_upscale_npu):
+    // binding 0 = the NPU's picture (pc.a.z = 1: RGB8 bytes in a one-channel image 3x as wide), bilinear to the target,
+    // pc.a.xy = 1 / the target's size, pc.b.xy = the picture's size. pc.a.w = 1, the guard: this NPU leaves a few dozen
+    // wrong spots a frame, in new places each time - glitter. A pixel far outside the range of the 3x3 scene pixels
+    // around it (binding 1, the NPU's own input, pc.b.zw its size) is pulled back to it, plus 4 levels and a tenth of
+    // the range, so the model's sharpening stays (Winlator's NpuOutShader). Then off the curve, as npu_scale.frag's 2
+    if (!strcmp(name, "npu_out.frag")) {
+        *stage = STAGE_FRAGMENT;
+        return "#version 450\n"
+               "layout(set = 0, binding = 0) uniform sampler2D t;\n"
+               "layout(set = 0, binding = 1) uniform sampler2D g;\n"
+               "layout(push_constant) uniform P { vec4 a; vec4 b; } pc;\n"
+               "layout(location = 0) out vec4 o;\n"
+               "vec3 px(ivec2 p) {\n"
+               "  p = clamp(p, ivec2(0), ivec2(pc.b.xy) - 1);\n"
+               "  if (pc.a.z != 1.0) return texelFetch(t, p, 0).rgb;\n"
+               "  int x = p.x * 3;\n"
+               "  return vec3(texelFetch(t, ivec2(x, p.y), 0).r, texelFetch(t, ivec2(x + 1, p.y), 0).r,\n"
+               "              texelFetch(t, ivec2(x + 2, p.y), 0).r);\n"
+               "}\n"
+               "void main() {\n"
+               "  vec2 uv = gl_FragCoord.xy * pc.a.xy;\n"
+               "  vec2 p = uv * pc.b.xy - 0.5;\n"
+               "  vec2 i = floor(p), f = p - i;\n"
+               "  ivec2 q = ivec2(i);\n"
+               "  vec3 c = mix(mix(px(q), px(q + ivec2(1, 0)), f.x), mix(px(q + ivec2(0, 1)), px(q + ivec2(1, 1)), f.x), f.y);\n"
+               "  if (pc.a.w == 1.0) {\n"
+               "    ivec2 gs = ivec2(pc.b.zw), gp = ivec2(floor(uv * pc.b.zw));\n"
+               "    vec3 lo = vec3(1.0), hi = vec3(0.0);\n"
+               "    for (int y = -1; y <= 1; y++)\n"
+               "      for (int x = -1; x <= 1; x++) {\n"
+               "        vec3 s = texelFetch(g, clamp(gp + ivec2(x, y), ivec2(0), gs - 1), 0).rgb;\n"
+               "        lo = min(lo, s); hi = max(hi, s);\n"
+               "      }\n"
+               "    vec3 m = 4.0 / 255.0 + 0.1 * (hi - lo);\n"
+               "    c = clamp(c, lo - m, hi + m);\n"
+               "  }\n"
+               "  c = max(c, vec3(0.0));\n"
+               "  c = min(pow(c, vec3(2.2)), vec3(0.996));\n"
+               "  c = c / (1.0 - c);\n"
+               "  o = vec4(c, 1.0);\n"
+               "}\n";
+    }
     // FSR 1 RCAS: contrast-adaptive sharpening of the EASU output (same size). a.x = sharpness (exp2(-stops)),
     // b.xy = image size. The lobe is limited so the result stays inside the neighbours' range; noise is damped.
     if (!strcmp(name, "rcas.frag")) {

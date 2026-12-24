@@ -12617,8 +12617,9 @@ static VkPipeline post_pipeline(const char *fs, VkFormat fmt) {
 
 // Post image `i` at w x h in format f (kept until the size or format changes). 0, 1: SMAA edges / weights, 2: SMAA
 // output, 3, 4: FSR EASU / RCAS (or SGSR) of the presented image; 5, 6: the same of the 3D scene (scene_upscale); 7, 8:
-// the NPU 2x upscaler's input copy and uploaded output (scene_upscale_npu).
-enum { POST_IMAGES = 9 };
+// the NPU 2x upscaler's input copy and uploaded output, 9: the scene copy that output came from (its glitter guard:
+// scene_upscale_npu).
+enum { POST_IMAGES = 10 };
 static TexBackend *post_image(int i, uint32_t w, uint32_t h, VkFormat f) {
     static TexBackend img[POST_IMAGES];
     TexBackend *d = &img[i];
@@ -12638,7 +12639,7 @@ static TexBackend *post_image(int i, uint32_t w, uint32_t h, VkFormat f) {
                                 .format = f, .extent = {w, h, 1}, .mipLevels = 1, .arrayLayers = 1,
                                 .samples = VK_SAMPLE_COUNT_1_BIT, .tiling = VK_IMAGE_TILING_OPTIMAL,
                                 .usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
-                                         (i == 8 ? VK_IMAGE_USAGE_TRANSFER_DST_BIT : 0)};
+                                         (i >= 8 ? VK_IMAGE_USAGE_TRANSFER_DST_BIT : 0)};
         VmaAllocationCreateInfo ai = {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
         VK_CHECK(vmaCreateImage(g_vk.vma, &ci, &ai, &d->image, &d->mem, NULL));
         d->format = f; d->width = w; d->height = h; d->depth = 1; d->layers = 1; d->levels = 1;
@@ -12815,8 +12816,9 @@ static VkImageView post_process(VkCommandBuffer cb, TexBackend *b, double ow_d, 
 // NPU not switched on yet, a new size, the first frames): the caller draws GSR 1.
 static bool scene_upscale_npu(VkCommandBuffer cb, VkImageView scene, const TexBackend *b, TexBackend *o) {
     VkBuffer nin, nout;
-    uint32_t rw = 0, rh = 0;
-    bool have = npu_upscale_frame(b->width, b->height, vk_pending_seq(), &nin, &nout, &rw, &rh);
+    uint32_t rw = 0, rh = 0, rc = 4;
+    uint64_t goff = 0;
+    bool have = npu_upscale_frame(b->width, b->height, vk_pending_seq(), &nin, &nout, &rw, &rh, &rc, &goff);
     if (nin) {
         TexBackend *c = post_image(7, b->width, b->height, VK_FORMAT_R8G8B8A8_UNORM);
         float pc[8] = {1.0f / b->width, 1.0f / b->height, 1.0f};  // (into 8 bits on a curve: npu_scale.frag)
@@ -12832,6 +12834,27 @@ static bool scene_upscale_npu(VkCommandBuffer cb, VkImageView scene, const TexBa
         vkCmdPipelineBarrier2(cb, &di);
     }
     if (!have) return false;
+    if (rc == 3 || goff) {  // (RGB models - Mark 3, Mark 4 - or the glitter guard: npu_out.frag)
+        // RGB8 bytes go up as a one-channel image three times as wide, unpacked in the shader
+        TexBackend *u = post_image(8, rc == 3 ? rw * 3 : rw, rh, rc == 3 ? VK_FORMAT_R8_UNORM : VK_FORMAT_R8G8B8A8_UNORM);
+        vk_full_barrier(cb);
+        VkBufferImageCopy rg = {.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .imageExtent = {u->width, rh, 1}};
+        vkCmdCopyBufferToImage(cb, nout, u->image, VK_IMAGE_LAYOUT_GENERAL, 1, &rg);
+        VkImageView v[2] = {post_view(u), VK_NULL_HANDLE};
+        if (goff) {
+            TexBackend *g = post_image(9, b->width, b->height, VK_FORMAT_R8G8B8A8_UNORM);
+            VkBufferImageCopy gr = {.bufferOffset = goff, .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+                                    .imageExtent = {b->width, b->height, 1}};
+            vkCmdCopyBufferToImage(cb, nout, g->image, VK_IMAGE_LAYOUT_GENERAL, 1, &gr);
+            v[1] = post_view(g);
+        } else v[1] = v[0];
+        float pc[8] = {1.0f / o->width, 1.0f / o->height, rc == 3 ? 1.0f : 0.0f, goff ? 1.0f : 0.0f,
+                       (float)rw, (float)rh, (float)b->width, (float)b->height};
+        post_pass(cb, "npu_out.frag", v, 2, o, pc, false);  // (post_pass's barrier: after the uploads)
+        static int logged;
+        if (!logged) { logged = 1; LOG("[npu] output %ux%u%s%s\n", rw, rh, rc == 3 ? ", RGB" : "", goff ? ", glitter guard on" : ""); }
+        return true;
+    }
     TexBackend *u = post_image(8, rw, rh, VK_FORMAT_R8G8B8A8_UNORM);
     vk_full_barrier(cb);
     VkBufferImageCopy rg = {.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .imageExtent = {rw, rh, 1}};

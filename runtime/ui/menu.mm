@@ -808,6 +808,26 @@ static void tab_display(void) {
         enum { UP_DEFAULT = 1 };
 #endif
         if (opt_choice("Upscaler", &ui, ups, NUP, UP_DEFAULT, ud)) g_settings.upscaler = up_mode[ui];
+#ifdef __ANDROID__
+        if (g_settings.upscaler == UPSCALE_NPU2X && g_settings.res_mode != RES_MATCH) {  // (English only, like npu_d)
+            static const char *models[] = {"Default", "Mark 3", "Mark 4 (720p)"};
+            opt_choice("NPU model", &g_settings.npu_model, models, 3, 0,
+                       "Which upscaling model the NPU runs. Default: the bundled one, or your own file in "
+                       "/sdcard/TOTKDroid/npu_sr. Mark 3: sharper, fewer white dots. Mark 4: made for 720p games, "
+                       "enlarges 1.5x and costs the NPU about a third less; use it with Internal resolution 75%.",
+                       false);
+            opt_toggle("NPU glitter guard", &g_settings.npu_guard, false,
+                       "The NPU leaves a few small wrong spots in each frame, in new places every time, which look like "
+                       "glitter. This keeps each upscaled pixel close to the game pixels around it. A little GPU work.");
+        }
+        {
+            static const char *details[] = {"Off", "Light", "Strong"};
+            opt_choice("Texture detail", &g_settings.tex_detail, details, 3, 0,
+                       "Slightly sharper textures when the game renders below your screen's resolution. Light is the "
+                       "safe pick; Strong can shimmer. Applies the next time you start the game.",
+                       false);
+        }
+#endif
     }
     {   // the final image's lines (nvn/output_scale.c): the screen's, or fewer, scaled up to it when presented
         static const char *outs[] = {"Auto", "Screen", "1080p", "900p", "720p", "540p"};

@@ -243,3 +243,18 @@ Model training is separate: repo `C:\dev\odin-npu-sr`, session npu-upscaler-mode
 - Pushed new Mark 3 to /sdcard/TOTKDroid/npu_sr/quicksrnet_small_2x.wpack with TotK closed; hash checked. Old Mark 2 (f17deae6...) kept as mark2.wpack.bak in the same folder (to go back: copy it over the .wpack).
 - Not run in the game yet. Next: user plays NPU 2x at 50%, then read `[npu] frames:` and NPU ms lines and compare with GSR 1. Ask about white dots.
 - Other apps: Winlator has new Mark 3 (98d2811). Eden and Xendroid+ do NOT yet; the model session does them after Winlator is confirmed good.
+
+## 2026-12-23 ~23:15 - Winlator's latest upscaler changes ported to TotK (built, NOT installed, NOT run in the game)
+- User: "add whatever is the latest on the WinLater upscaler." Ported from Winlator `claude/npu-sr-v2` (de69165, f03286c):
+  - npu_sr.c: models that enlarge 1.5x (Mark 4, 720p -> 1080p) and RGB8 output; the stricter wpack checks kept.
+  - Settings > Video (shown under Upscaler when it is NPU 2x), all OFF / unchanged by default:
+    - **NPU model**: Default (as before: /sdcard/TOTKDroid/npu_sr file, else bundled) / Mark 3 / Mark 4 (720p). ini `npu_model`.
+      Mark 3 and Mark 4 are bundled as assets (sha256 2f317486..., 2171547e...), copied next to the default model.
+    - **NPU glitter guard**: ini `npu_glitter_guard`. The worker keeps the NPU's input after its output; `npu_out.frag`
+      clamps each pixel to the 3x3 scene pixels (+4 levels, +0.1 x range), like Winlator's NpuOutShader.
+    - **Texture detail** Off / Light / Strong: ini `texture_detail`, mip LOD bias -0.25 / -0.5 on mipmapped samplers
+      (textures.c), read at start: applies from the next launch.
+- Mark 4 needs an even input size; at 50% it gives 1.5x of that, so the menu note says use it with 75%.
+- Built OK, the new shader compiles (glslc). APK copy: C:\dev\builds\totkdroid-npu-latest.apk. Odin was not connected.
+- Next: Odin plugged in and TotK closed (pidof) -> install. Then check the log: "[npu] mark3.wpack/mark4.wpack ... ready",
+  "[npu] output ..., glitter guard on", the 600-frame NPU ms and "[npu] frames:" lines, against Default.

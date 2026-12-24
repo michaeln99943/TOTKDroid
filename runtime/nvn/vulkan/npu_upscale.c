@@ -12,6 +12,7 @@
 #include <time.h>
 
 #include "../../rt.h"
+#include "../../settings.h"
 #include "vk.h"
 #include "npu/npu_sr.h"
 #include "npu_upscale.h"
@@ -38,6 +39,9 @@ static bool in_busy[NIN];             // (the worker is reading it)
 static uint64_t out_gpu_seq[NOUT];    // the last submission reading it
 static uint64_t out_src_seq[NOUT];    // the submission its scene came from (0: nothing in it)
 static uint64_t out_src_frame[NOUT];  // (the frame its scene came from)
+static uint32_t out_w_[NOUT], out_h_[NOUT], out_c_[NOUT];  // (its picture's size and channels: the model's)
+static uint64_t out_game[NOUT];       // (where the scene copy it came from is in it, for the glitter guard; 0: none)
+static int model_set = -1;            // (g_settings.npu_model the session is for: a change in the menu makes a new one)
 static int out_newest = -1, out_writing = -1;
 static bool session_ok;               // (the worker has a session at buf_w x buf_h)
 static bool session_alive;            // (the worker holds a session at all: the NPU may not go off before it's gone)
@@ -103,15 +107,25 @@ static void *worker_main(void *arg) {
         if (want_session) {
             uint32_t w = buf_w, h = buf_h;
             int gen = paths_gen;
-            char q[512], wp[512];
+            char q[512], wp[600];
             strcpy(q, qnn_dir);
             strcpy(wp, wpack);
+            // Mark 3 / Mark 4 (Settings > Video > NPU model): NeuralScaleNpu.java puts them next to the default model
+            static const char *const marks[] = {NULL, "mark3.wpack", "mark4.wpack"};
+            int mi = model_set >= 1 && model_set <= 2 ? model_set : 0;
+            char *slash = strrchr(wp, '/');
+            if (marks[mi] && slash) snprintf(slash + 1, sizeof wp - (size_t)(slash + 1 - wp), "%s", marks[mi]);
             session_ok = false;
             pthread_mutex_unlock(&m);
             if (s) wl_npu_sr_destroy(s);
             double t0 = now_ms();
             s = wl_npu_sr_create(q, wp, (int)w, (int)h);  // (seconds the first time: the graph is compiled and cached)
-            if (s) LOG("[npu] QuickSRNet 2x %ux%u -> %ux%u ready in %.0f ms\n", w, h, w * 2, h * 2, now_ms() - t0);
+            if (s) {
+                int ow, oh;
+                wl_npu_sr_output_size(s, &ow, &oh);
+                LOG("[npu] %s %ux%u -> %dx%d%s ready in %.0f ms\n", slash ? slash + 1 : wp, w, h, ow, oh,
+                    wl_npu_sr_output_channels(s) == 3 ? " (RGB)" : "", now_ms() - t0);
+            }
             else LOG("[npu] could not start the NPU at %ux%u (%s): Snapdragon GSR 1 instead\n", w, h, wl_npu_sr_last_error());
             pthread_mutex_lock(&m);
             sw = w; sh = h; sgen = gen;
@@ -132,6 +146,7 @@ static void *worker_main(void *arg) {
         out_writing = o;
         HostBuf ib = in[pick], ob = o >= 0 ? out[o] : (HostBuf){0};
         uint32_t w = sw, h = sh;
+        bool guard = g_settings.npu_guard;
         pthread_mutex_unlock(&m);
 
         // the GPU's copy of the scene: its submission done (the render thread never waits for this thread)
@@ -142,6 +157,9 @@ static void *worker_main(void *arg) {
         }
         bool ok = vk_completed_seq() >= seq && o >= 0;
         double npu = 0, t1 = 0, t2 = 0;
+        int ow = 0, oh = 0, oc = wl_npu_sr_output_channels(s);
+        wl_npu_sr_output_size(s, &ow, &oh);
+        size_t obytes = (size_t)ow * oh * oc, goff = 0;
         if (ok) {
             size_t ibytes = (size_t)w * h * 4;
             t1 = now_ms();
@@ -150,8 +168,12 @@ static void *worker_main(void *arg) {
             ok = wl_npu_sr_run(s, &npu) == 1;  // (npu_sr.c: 1 = done)
             t2 = now_ms();
             if (ok) {
-                memcpy(ob.ptr, wl_npu_sr_output(s), ibytes * 4);
-                vmaFlushAllocation(g_vk.vma, ob.mem, 0, ibytes * 4);
+                memcpy(ob.ptr, wl_npu_sr_output(s), obytes);
+                if (guard) {  // (the picture it was made from, after it: the glitter guard compares with it)
+                    goff = (obytes + 15) & ~(size_t)15;
+                    memcpy((uint8_t *)ob.ptr + goff, wl_npu_sr_input(s), ibytes);
+                }
+                vmaFlushAllocation(g_vk.vma, ob.mem, 0, goff ? goff + ibytes : obytes);
             }
         }
         pthread_mutex_lock(&m);
@@ -161,12 +183,16 @@ static void *worker_main(void *arg) {
         if (ok) {
             out_src_seq[o] = seq;
             out_src_frame[o] = fr;
+            out_w_[o] = (uint32_t)ow;
+            out_h_[o] = (uint32_t)oh;
+            out_c_[o] = (uint32_t)oc;
+            out_game[o] = goff;
             out_newest = o;
             npu_ms_sum += npu;
             copy_ms_sum += (now_ms() - t1) - (t2 - t1);
             if (++stat_n == 600) {
-                LOG("[npu] %ux%u -> %ux%u: NPU %.2f ms, copies %.2f ms a frame (600 frames)\n", w, h, w * 2, h * 2,
-                    npu_ms_sum / stat_n, copy_ms_sum / stat_n);
+                LOG("[npu] %ux%u -> %dx%d: NPU %.2f ms, copies %.2f ms a frame (600 frames)%s\n", w, h, ow, oh,
+                    npu_ms_sum / stat_n, copy_ms_sum / stat_n, guard ? ", glitter guard on" : "");
                 npu_ms_sum = copy_ms_sum = 0;
                 stat_n = 0;
             }
@@ -206,7 +232,7 @@ void npu_upscale_set_paths(const char *q, const char *w) {
 }
 
 bool npu_upscale_frame(uint32_t w, uint32_t h, uint64_t seq, VkBuffer *in_buf, VkBuffer *out_buf, uint32_t *out_w,
-                       uint32_t *out_h) {
+                       uint32_t *out_h, uint32_t *out_c, uint64_t *game_off) {
     *in_buf = *out_buf = VK_NULL_HANDLE;
     if (w < 16 || h < 16 || w > 1920 || h > 1080) return false;  // (npu_sr.c's limits)
     pthread_mutex_lock(&m);
@@ -216,6 +242,15 @@ bool npu_upscale_frame(uint32_t w, uint32_t h, uint64_t seq, VkBuffer *in_buf, V
         pthread_mutex_unlock(&m);
         if (ask) android_npu_request();  // (Java switches the NPU on and sends the paths: a few seconds)
         return false;
+    }
+    if (g_settings.npu_model != model_set) {  // (another model chosen: a new session, GSR until it is up)
+        if (model_set >= 0) LOG("[npu] model %d chosen\n", g_settings.npu_model);
+        model_set = g_settings.npu_model;
+        paths_gen++;
+        failed = false;
+        session_ok = false;
+        out_newest = -1;
+        pthread_cond_broadcast(&cv);
     }
     if (!worker_up) {
         worker_up = pthread_create(&worker, NULL, worker_main, NULL) == 0;
@@ -231,7 +266,7 @@ bool npu_upscale_frame(uint32_t w, uint32_t h, uint64_t seq, VkBuffer *in_buf, V
         if (last) vk_wait_seq(last);
         bool ok = true;
         for (int i = 0; i < NIN; i++) { host_free(&in[i]); ok = ok && host_buf(&in[i], (uint64_t)w * h * 4, true); in_seq[i] = 0; }
-        for (int i = 0; i < NOUT; i++) { host_free(&out[i]); ok = ok && host_buf(&out[i], (uint64_t)w * h * 16, false);
+        for (int i = 0; i < NOUT; i++) { host_free(&out[i]); ok = ok && host_buf(&out[i], (uint64_t)w * h * 20 + 16, false);  // (2x RGBA, then the scene copy)
                                          out_gpu_seq[i] = out_src_seq[i] = out_src_frame[i] = 0; }
         out_newest = -1;
         buf_w = ok ? w : 0;
@@ -265,8 +300,10 @@ bool npu_upscale_frame(uint32_t w, uint32_t h, uint64_t seq, VkBuffer *in_buf, V
     if (have) {
         out_gpu_seq[out_newest] = seq;
         *out_buf = out[out_newest].buf;
-        *out_w = w * 2;
-        *out_h = h * 2;
+        *out_w = out_w_[out_newest];
+        *out_h = out_h_[out_newest];
+        *out_c = out_c_[out_newest];
+        *game_off = out_game[out_newest];
     }
     pthread_mutex_unlock(&m);
     return have;

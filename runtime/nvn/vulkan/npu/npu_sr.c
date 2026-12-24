@@ -49,7 +49,7 @@ typedef struct __attribute__((packed)) {
 
 struct wl_npu_sr {
     wl_fsr4_qnn *q;
-    int width, height;
+    int width, height, out_width, out_height, out_channels;
     uint64_t in_off, out_off;
     uint32_t in_bytes, out_bytes;
 };
@@ -95,14 +95,15 @@ static uint64_t nsr_align4k(uint64_t v) {
     return (v + 4095u) & ~(uint64_t)4095u;
 }
 
-// Rewrites the spatial dims of the wpack for a W x H input. Returns 0 on failure.
-static int nsr_patch(uint8_t *wpk, size_t sz, int w, int h) {
+// Rewrites the spatial dims of the wpack for a W x H input. The model's own sizes say how much it enlarges: 2x, or 1.5x
+// (720p to 1080p, Mark 4; those work at half the input size inside). Output RGBA8 or packed RGB8. Returns 0 on failure.
+static int nsr_patch(uint8_t *wpk, size_t sz, int w, int h, int *out_w, int *out_h, int *out_c) {
     NsrHeader hdr;
     memcpy(&hdr, wpk, sizeof hdr);
     if (hdr.magic != NSR_MAGIC || hdr.version != 1u) { nsr_err("wpack_hdr"); return 0; }
-    // The callers' buffers are RGBA8 in and out (npu_upscale.c, exec.c): a model with other channels or signed
-    // input / output would read garbled colours or have the NPU write past its output slot
-    if (hdr.in_c != 4u || hdr.out_c != 4u) { nsr_err("wpack_channels_%u_%u", hdr.in_c, hdr.out_c); return 0; }
+    // The callers' buffers are RGBA8 in, RGBA8 or RGB8 out (npu_upscale.c, exec.c): a model with other channels or
+    // signed input / output would read garbled colours or have the NPU write past its output slot
+    if (hdr.in_c != 4u || (hdr.out_c != 4u && hdr.out_c != 3u)) { nsr_err("wpack_channels_%u_%u", hdr.in_c, hdr.out_c); return 0; }
     size_t tensors_off = sizeof(NsrHeader) + NSR_PASS0_BYTES;
     size_t ops_off = tensors_off + (size_t)hdr.num_tensors * sizeof(NsrTensor);
     size_t payload_off = ops_off + (size_t)hdr.num_ops * sizeof(NsrOp);
@@ -112,6 +113,12 @@ static int nsr_patch(uint8_t *wpk, size_t sz, int w, int h) {
         return 0;
     }
     uint32_t old_ih = hdr.in_h, old_iw = hdr.in_w, old_oh = hdr.out_h, old_ow = hdr.out_w;
+    uint32_t halves = 0;  // (the output size in halves of the input size)
+    if (old_ow == 2u * old_iw && old_oh == 2u * old_ih) halves = 4;
+    else if (2u * old_ow == 3u * old_iw && 2u * old_oh == 3u * old_ih) halves = 3;
+    if (!halves) { nsr_err("wpack_scale"); return 0; }
+    if (halves == 3 && ((w | h) & 1)) { nsr_err("odd_%dx%d", w, h); return 0; }
+    uint32_t new_ow = (uint32_t)w * halves / 2u, new_oh = (uint32_t)h * halves / 2u;
     int n_in = 0, n_out = 0;
     for (uint32_t i = 0; i < hdr.num_tensors; i++) {
         NsrTensor t;
@@ -121,7 +128,7 @@ static int nsr_patch(uint8_t *wpk, size_t sz, int w, int h) {
         // the app's tensors (fsr4_qnn.c WPK_TK_*): one unsigned 8-bit input and output, 4 channels; no signed ones
         if (t.kind == 5u || t.kind == 6u) { nsr_err("wpack_signed_io%u", i); return 0; }
         if (t.kind == 0u || t.kind == 1u) {
-            if (t.rank != 4u || t.dims[3] != 4u) { nsr_err("wpack_io%u_channels", i); return 0; }
+            if (t.rank != 4u || t.dims[3] != (t.kind == 0u ? 4u : hdr.out_c)) { nsr_err("wpack_io%u_channels", i); return 0; }
             if (t.kind == 0u) n_in++;
             else n_out++;
         }
@@ -138,8 +145,11 @@ static int nsr_patch(uint8_t *wpk, size_t sz, int w, int h) {
             t.dims[1] = (uint32_t)h;
             t.dims[2] = (uint32_t)w;
         } else if (t.dims[1] == old_oh && t.dims[2] == old_ow) {
-            t.dims[1] = (uint32_t)h * 2u;
-            t.dims[2] = (uint32_t)w * 2u;
+            t.dims[1] = new_oh;
+            t.dims[2] = new_ow;
+        } else if (halves == 3 && t.dims[1] * 2u == old_ih && t.dims[2] * 2u == old_iw) {
+            t.dims[1] = (uint32_t)h / 2u;
+            t.dims[2] = (uint32_t)w / 2u;
         } else {
             nsr_err("wpack_shape%u", i);
             return 0;
@@ -149,9 +159,12 @@ static int nsr_patch(uint8_t *wpk, size_t sz, int w, int h) {
     if (n_in != 1 || n_out != 1) { nsr_err("wpack_io_%d_%d", n_in, n_out); return 0; }
     hdr.in_h = (uint32_t)h;
     hdr.in_w = (uint32_t)w;
-    hdr.out_h = (uint32_t)h * 2u;
-    hdr.out_w = (uint32_t)w * 2u;
+    hdr.out_h = new_oh;
+    hdr.out_w = new_ow;
     memcpy(wpk, &hdr, sizeof hdr);
+    *out_w = (int)new_ow;
+    *out_h = (int)new_oh;
+    *out_c = (int)hdr.out_c;
     return 1;
 }
 
@@ -171,7 +184,8 @@ wl_npu_sr *wl_npu_sr_create(const char *qnn_dir, const char *wpack_path, int wid
         return NULL;
     }
     uint32_t hash = nsr_fnv1a32(wpk, sz);
-    if (!nsr_patch(wpk, sz, width, height)) {
+    int out_width = 0, out_height = 0, out_channels = 0;
+    if (!nsr_patch(wpk, sz, width, height, &out_width, &out_height, &out_channels)) {
         free(wpk);
         return NULL;
     }
@@ -180,8 +194,11 @@ wl_npu_sr *wl_npu_sr_create(const char *qnn_dir, const char *wpack_path, int wid
     if (!s) { free(wpk); nsr_err("oom"); return NULL; }
     s->width = width;
     s->height = height;
+    s->out_width = out_width;
+    s->out_height = out_height;
+    s->out_channels = out_channels;
     s->in_bytes = (uint32_t)width * (uint32_t)height * 4u;
-    s->out_bytes = s->in_bytes * 4u;
+    s->out_bytes = (uint32_t)out_width * (uint32_t)out_height * (uint32_t)out_channels;
     uint64_t in_stride = nsr_align4k(s->in_bytes);
     uint64_t out_stride = nsr_align4k(s->out_bytes);
     uint64_t in_offs[2] = { 0u, in_stride };
@@ -212,6 +229,15 @@ uint8_t *wl_npu_sr_input(wl_npu_sr *s) {
 
 const uint8_t *wl_npu_sr_output(wl_npu_sr *s) {
     return s ? (const uint8_t *)wl_fsr4_qnn_mapped(s->q) + s->out_off : NULL;
+}
+
+void wl_npu_sr_output_size(wl_npu_sr *s, int *width, int *height) {
+    *width = s ? s->out_width : 0;
+    *height = s ? s->out_height : 0;
+}
+
+int wl_npu_sr_output_channels(wl_npu_sr *s) {
+    return s ? s->out_channels : 0;
 }
 
 int wl_npu_sr_run(wl_npu_sr *s, double *npu_ms) {
