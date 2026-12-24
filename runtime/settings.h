@@ -35,9 +35,10 @@ typedef struct {
     bool fullscreen;
     int res_mode;        // RES_MATCH, 1..4 (N x the Switch's 1080p), RES_DYNAMIC, RES_Q75/50/25 (share of the display)
     int upscaler;        // UPSCALE_*: how a lower internal resolution reaches the window (MetalFX: macOS, FSR 1: Windows)
-    int npu_model;       // Android, NPU 2x: 0 = the default model (TOTKDroid/npu_sr's file, else the bundled one), 1 = Mark 3,
-                         // 2 = Mark 4 (1.5x, for 720p) - nvn/vulkan/npu_upscale.c
+    int npu_model;       // Android, NPU 2x: 0 = Mark 4 (1.5x), 1 = own file (TOTKDroid/npu_sr's, else the first bundled 2x model)
+                         // - nvn/vulkan/npu_upscale.c
     bool npu_guard;      // Android, NPU 2x: the glitter guard (each NPU pixel kept near its 3x3 scene pixels), off by default
+    bool hdr_look;       // HDR look: a colour grade of the final image (nvn/vulkan/shaders.c HDR_LOOK), off by default
     int tex_detail;      // Texture detail: 0 off, 1 light, 2 strong - a mip LOD bias of -0.25 / -0.5 on the game's
                          // mipmapped samplers (nvn/vulkan/textures.c), read at the start
     int out_lines;       // Output resolution: the final image (scene + HUD) at most this many lines, scaled up to the

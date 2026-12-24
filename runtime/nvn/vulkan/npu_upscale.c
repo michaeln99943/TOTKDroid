@@ -110,11 +110,11 @@ static void *worker_main(void *arg) {
             char q[512], wp[600];
             strcpy(q, qnn_dir);
             strcpy(wp, wpack);
-            // Mark 3 / Mark 4 (Settings > Video > NPU model): NeuralScaleNpu.java puts them next to the default model
-            static const char *const marks[] = {NULL, "mark3.wpack", "mark4.wpack"};
-            int mi = model_set >= 1 && model_set <= 2 ? model_set : 0;
+            // Mark 4 (Settings > Video > NPU model, the default): NeuralScaleNpu.java puts it next to the other model.
+            // It enlarges 1.5x, which needs an even size: an odd one gets the other model
             char *slash = strrchr(wp, '/');
-            if (marks[mi] && slash) snprintf(slash + 1, sizeof wp - (size_t)(slash + 1 - wp), "%s", marks[mi]);
+            if (model_set <= 0 && slash && !((w | h) & 1))
+                snprintf(slash + 1, sizeof wp - (size_t)(slash + 1 - wp), "%s", "mark4.wpack");
             session_ok = false;
             pthread_mutex_unlock(&m);
             if (s) wl_npu_sr_destroy(s);

@@ -258,3 +258,17 @@ Model training is separate: repo `C:\dev\odin-npu-sr`, session npu-upscaler-mode
 - Built OK, the new shader compiles (glslc). APK copy: C:\dev\builds\totkdroid-npu-latest.apk. Odin was not connected.
 - Next: Odin plugged in and TotK closed (pidof) -> install. Then check the log: "[npu] mark3.wpack/mark4.wpack ... ready",
   "[npu] output ..., glitter guard on", the 600-frame NPU ms and "[npu] frames:" lines, against Default.
+
+## 2026-12-24 ~01:30 - Dot grid found, Mark 4 replaces Mark 3, HDR look
+
+- User saw faint dots all over with NPU 2x (old app from 12-21 + Mark 3 file in /sdcard/TOTKDroid/npu_sr), not with GSR/FSR.
+- Cause: the NPU's run of Mark 3. Same bump in every 8x8 input tile, about 5-6 levels, at every clock setting, also on a
+  perfectly smooth picture. Real 720p game picture: Mark 3 5.08 levels, with glitter guard 4.36, Mark 4 0.08.
+  (Test: runtime/nvn/vulkan/npu run from adb shell, output folded over 8x8 tiles.) Why this model does it: not known.
+- Mark 4 still has the random spots (glitter); the glitter guard is for those.
+- User: "Add the Mark 4 instead of Mark 3". NPU model is now Mark 4 (default) / Own file (sdcard file, else the bundled 2x model);
+  ini `npu_model = mark4|own`. mark3.wpack removed. An odd scene size uses the own/2x model (1.5x needs even).
+- New toggle Settings > Video > "HDR look" (ini `hdr_look`, off by default): Winlator's grade (40% S-curve, 18% saturation) in the
+  last draw to the window, HUD included, menus not. Not real HDR output.
+- Built, shaders compile. NOT run in the game yet: check the picture, `[npu] mark4.wpack ... ready` and the NPU ms.
+- APK copy: C:\dev\builds\totkdroid-npu-latest.apk

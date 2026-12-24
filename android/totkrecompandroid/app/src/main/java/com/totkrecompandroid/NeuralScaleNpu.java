@@ -108,8 +108,8 @@ public final class NeuralScaleNpu {
                 Log.i(TAG, "Model: " + WPACK_IMPORT.getPath() + " (" + custom.length() + " bytes)");
             }
             else copyAsset(context, WPACK_ASSET, wpack);
-            // Mark 3 and Mark 4 (Settings > Video > NPU model): next to it, the renderer picks one by name
-            for (String mark : new String[]{"mark3.wpack", "mark4.wpack"}) copyAsset(context, "npu_sr/" + mark, new File(root, mark));
+            // Mark 4 (Settings > Video > NPU model, the default): next to it, the renderer picks it by name
+            copyAsset(context, "npu_sr/mark4.wpack", new File(root, "mark4.wpack"));
             File scriptDir = new File(root, "scripts");
             String[] names = context.getAssets().list(ASSETS_DIR);
             if (names != null) for (String name : names) copyAsset(context, ASSETS_DIR + "/" + name, new File(scriptDir, name));

@@ -773,7 +773,7 @@ static void tab_display(void) {
         static const char *ups[] = {"Bilinear", "AMD FSR 1", "Snapdragon GSR 1", "NPU 2x (Odin)"};
         static const int up_mode[] = {UPSCALE_BILINEAR, UPSCALE_FSR1, UPSCALE_SGSR1, UPSCALE_NPU2X};
         const char *npu_d = " NPU 2x (Odin): AI upscaling on the Hexagon NPU (experimental; needs Qualcomm's QNN files in "
-                            "/sdcard/WinlatorOdin/qnn, else GSR 1). Best with Internal resolution 50%.";  // (English only)
+                            "/sdcard/WinlatorOdin/qnn, else GSR 1). Best with Internal resolution 75%.";  // (English only)
 #else
         static const char *ups[] = {"Bilinear", "AMD FSR 1", "Snapdragon GSR 1"};
         static const int up_mode[] = {UPSCALE_BILINEAR, UPSCALE_FSR1, UPSCALE_SGSR1};
@@ -810,17 +810,19 @@ static void tab_display(void) {
         if (opt_choice("Upscaler", &ui, ups, NUP, UP_DEFAULT, ud)) g_settings.upscaler = up_mode[ui];
 #ifdef __ANDROID__
         if (g_settings.upscaler == UPSCALE_NPU2X && g_settings.res_mode != RES_MATCH) {  // (English only, like npu_d)
-            static const char *models[] = {"Default", "Mark 3", "Mark 4 (720p)"};
-            opt_choice("NPU model", &g_settings.npu_model, models, 3, 0,
-                       "Which upscaling model the NPU runs. Default: the bundled one, or your own file in "
-                       "/sdcard/TOTKDroid/npu_sr. Mark 3: sharper, fewer white dots. Mark 4: made for 720p games, "
-                       "enlarges 1.5x and costs the NPU about a third less; use it with Internal resolution 75%.",
+            static const char *models[] = {"Mark 4", "Own file"};
+            opt_choice("NPU model", &g_settings.npu_model, models, 2, 0,
+                       "Which upscaling model the NPU runs. Mark 4: enlarges 1.5x, best with Internal resolution 75%. "
+                       "Own file: the 2x model in /sdcard/TOTKDroid/npu_sr, or the first bundled one if there is none.",
                        false);
             opt_toggle("NPU glitter guard", &g_settings.npu_guard, false,
                        "The NPU leaves a few small wrong spots in each frame, in new places every time, which look like "
                        "glitter. This keeps each upscaled pixel close to the game pixels around it. A little GPU work.");
         }
         {
+            opt_toggle("HDR look", &g_settings.hdr_look, false,
+                       "Richer colours: a little more contrast and saturation on the whole game picture, HUD included. "
+                       "Not real HDR output, only the look. Applies at once.");
             static const char *details[] = {"Off", "Light", "Strong"};
             opt_choice("Texture detail", &g_settings.tex_detail, details, 3, 0,
                        "Slightly sharper textures when the game renders below your screen's resolution. Light is the "

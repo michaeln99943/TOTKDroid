@@ -220,6 +220,40 @@ enum { DEC_BLOCK = 2, DEC_BUFFER_BLOCK = 3, DEC_BINDING = 33, DEC_SET = 34 };
 enum { DIM_SUBPASS_DATA = 6 };  // (OpTypeImage's Dim: subpassInput, LARECOMP_FEEDBACK_INPUT_ATT)
 enum { SC_UNIFORM_CONSTANT = 0, SC_UNIFORM = 2, SC_STORAGE_BUFFER = 12 };
 
+// "HDR look" (g_settings.hdr_look; exec.c vk_present_draw): a colour grade of the final image as it is drawn to the
+// window - 40% of a soft S-curve and 18% more saturation, the same numbers as Winlator's. Not real HDR output.
+#define HDR_LOOK "vec3 look(vec3 c) {\n" \
+    "  vec3 x = clamp(c, 0.0, 1.0);\n" \
+    "  x = mix(x, x * x * (3.0 - 2.0 * x), 0.4);\n" \
+    "  float l = dot(x, vec3(0.2126, 0.7152, 0.0722));\n" \
+    "  return clamp(mix(vec3(l), x, 1.18), 0.0, 1.0);\n" \
+    "}\n"
+// present_bicubic.frag's source (w12 = 1 + f/2 - f^2/2: never 0), LOOK = its look() function
+#define PRESENT_BICUBIC(LOOK) "#version 450\n" LOOK \
+    "layout(set = 0, binding = 0) uniform sampler2D t;\n" \
+    "layout(location = 0) in vec2 uv;\n" \
+    "layout(location = 0) out vec4 o;\n" \
+    "vec3 rd(float x, float y) { return texture(t, vec2(x, y)).rgb; }\n" \
+    "void main() {\n" \
+    "  vec2 size = vec2(textureSize(t, 0)), inv = 1.0 / size;\n" \
+    "  vec2 p = uv * size - 0.5, c = floor(p), f = p - c;\n" \
+    "  vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));\n" \
+    "  vec2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);\n" \
+    "  vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));\n" \
+    "  vec2 w3 = f * f * (-0.5 + 0.5 * f);\n" \
+    "  vec2 w12 = w1 + w2;\n" \
+    "  vec2 a = (c - 0.5) * inv, m = (c + 0.5 + w2 / w12) * inv, b = (c + 2.5) * inv;\n" \
+    "  vec3 r = (rd(a.x, a.y) * w0.x + rd(m.x, a.y) * w12.x + rd(b.x, a.y) * w3.x) * w0.y\n" \
+    "         + (rd(a.x, m.y) * w0.x + rd(m.x, m.y) * w12.x + rd(b.x, m.y) * w3.x) * w12.y\n" \
+    "         + (rd(a.x, b.y) * w0.x + rd(m.x, b.y) * w12.x + rd(b.x, b.y) * w3.x) * w3.y;\n" \
+    "  ivec2 i = ivec2(c), hi = ivec2(size) - 1;\n" \
+    "  vec3 t00 = texelFetch(t, clamp(i, ivec2(0), hi), 0).rgb;\n" \
+    "  vec3 t10 = texelFetch(t, clamp(i + ivec2(1, 0), ivec2(0), hi), 0).rgb;\n" \
+    "  vec3 t01 = texelFetch(t, clamp(i + ivec2(0, 1), ivec2(0), hi), 0).rgb;\n" \
+    "  vec3 t11 = texelFetch(t, clamp(i + ivec2(1, 1), ivec2(0), hi), 0).rgb;\n" \
+    "  o = vec4(look(clamp(r, min(min(t00, t10), min(t01, t11)), max(max(t00, t10), max(t01, t11)))), 1.0);\n" \
+    "}\n"
+
 int vk_reflect(const uint32_t *spv, size_t n, VkBindingInfo *out, int max) {
     if (n < 5 || spv[0] != 0x07230203) return 0;
     uint32_t bound = spv[3];
@@ -381,30 +415,21 @@ static const char *builtin_src(const char *name, int *stage) {
     // kept inside the 2x2 texels around uv, so the edge stays steep and no halo is drawn.
     if (!strcmp(name, "present_bicubic.frag")) {
         *stage = STAGE_FRAGMENT;
+        return PRESENT_BICUBIC("vec3 look(vec3 c) { return c; }\n");
+    }
+    if (!strcmp(name, "present_bicubic_hdr.frag")) {
+        *stage = STAGE_FRAGMENT;
+        return PRESENT_BICUBIC(HDR_LOOK);
+    }
+    // Settings > Video > "HDR look": present.frag with the colour grade
+    if (!strcmp(name, "present_hdr.frag")) {
+        *stage = STAGE_FRAGMENT;
         return "#version 450\n"
+               HDR_LOOK
                "layout(set = 0, binding = 0) uniform sampler2D t;\n"
                "layout(location = 0) in vec2 uv;\n"
                "layout(location = 0) out vec4 o;\n"
-               "vec3 rd(float x, float y) { return texture(t, vec2(x, y)).rgb; }\n"
-               "void main() {\n"
-               "  vec2 size = vec2(textureSize(t, 0)), inv = 1.0 / size;\n"
-               "  vec2 p = uv * size - 0.5, c = floor(p), f = p - c;\n"
-               "  vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));\n"
-               "  vec2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);\n"
-               "  vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));\n"
-               "  vec2 w3 = f * f * (-0.5 + 0.5 * f);\n"
-               "  vec2 w12 = w1 + w2;\n"  // (1 + f/2 - f^2/2: never 0)
-               "  vec2 a = (c - 0.5) * inv, m = (c + 0.5 + w2 / w12) * inv, b = (c + 2.5) * inv;\n"
-               "  vec3 r = (rd(a.x, a.y) * w0.x + rd(m.x, a.y) * w12.x + rd(b.x, a.y) * w3.x) * w0.y\n"
-               "         + (rd(a.x, m.y) * w0.x + rd(m.x, m.y) * w12.x + rd(b.x, m.y) * w3.x) * w12.y\n"
-               "         + (rd(a.x, b.y) * w0.x + rd(m.x, b.y) * w12.x + rd(b.x, b.y) * w3.x) * w3.y;\n"
-               "  ivec2 i = ivec2(c), hi = ivec2(size) - 1;\n"
-               "  vec3 t00 = texelFetch(t, clamp(i, ivec2(0), hi), 0).rgb;\n"
-               "  vec3 t10 = texelFetch(t, clamp(i + ivec2(1, 0), ivec2(0), hi), 0).rgb;\n"
-               "  vec3 t01 = texelFetch(t, clamp(i + ivec2(0, 1), ivec2(0), hi), 0).rgb;\n"
-               "  vec3 t11 = texelFetch(t, clamp(i + ivec2(1, 1), ivec2(0), hi), 0).rgb;\n"
-               "  o = vec4(clamp(r, min(min(t00, t10), min(t01, t11)), max(max(t00, t10), max(t01, t11))), 1.0);\n"
-               "}\n";
+               "void main() { o = vec4(look(texture(t, uv).rgb), 1.0); }\n";
     }
     // ---- post passes before the present (Video tab "Anti-aliasing" / "Upscaler"): exec.c vk_present_draw.
     // Each draws a fullscreen triangle into an image the size of its output; push constants: two vec4.

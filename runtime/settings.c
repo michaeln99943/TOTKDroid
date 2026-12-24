@@ -223,6 +223,7 @@ void settings_reset_defaults(void) {
     g_settings.upscaler = d->upscaler;
     g_settings.npu_model = d->npu_model;
     g_settings.npu_guard = d->npu_guard;
+    g_settings.hdr_look = d->hdr_look;
     g_settings.tex_detail = d->tex_detail;
     g_settings.out_lines = d->out_lines;
     g_settings.out_display = d->out_display;
@@ -389,10 +390,12 @@ void settings_load(void) {
 #endif
 #endif
                                 : UPSCALE_SHARP;
-        else if (!strcmp(key, "npu_model"))  // (default / mark3 / mark4)
-            g_settings.npu_model = !strcmp(val, "mark3") ? 1 : !strcmp(val, "mark4") ? 2 : 0;
+        else if (!strcmp(key, "npu_model"))  // (mark4 / own)
+            g_settings.npu_model = !strcmp(val, "own") ? 1 : 0;
         else if (!strcmp(key, "npu_glitter_guard"))
             g_settings.npu_guard = !strcmp(val, "on");
+        else if (!strcmp(key, "hdr_look"))
+            g_settings.hdr_look = !strcmp(val, "on");
         else if (!strcmp(key, "texture_detail"))  // (off / light / strong)
             g_settings.tex_detail = !strcmp(val, "light") ? 1 : !strcmp(val, "strong") ? 2 : 0;
         else if (!strcmp(key, "output")) {  // ("auto", "screen", or the final image's lines: 1080 / 900 / 720)
@@ -500,8 +503,9 @@ void settings_save(void) {
     fprintf(f, "upscaler = %s\n", g_settings.upscaler == UPSCALE_METALFX ? "metalfx" : g_settings.upscaler == UPSCALE_FSR1 ? "fsr1" :
                                    g_settings.upscaler == UPSCALE_SGSR1 ? "sgsr1" :
                                    g_settings.upscaler == UPSCALE_NPU2X ? "npu" : "bilinear");
-    fprintf(f, "npu_model = %s\n", g_settings.npu_model == 1 ? "mark3" : g_settings.npu_model == 2 ? "mark4" : "default");
+    fprintf(f, "npu_model = %s\n", g_settings.npu_model == 1 ? "own" : "mark4");
     fprintf(f, "npu_glitter_guard = %s\n", g_settings.npu_guard ? "on" : "off");
+    fprintf(f, "hdr_look = %s\n", g_settings.hdr_look ? "on" : "off");
     fprintf(f, "texture_detail = %s\n", g_settings.tex_detail == 1 ? "light" : g_settings.tex_detail == 2 ? "strong" : "off");
     if (g_settings.out_lines > 0) fprintf(f, "output = %d\n", g_settings.out_lines);
     else fprintf(f, "output = %s\n", g_settings.out_lines == OUT_AUTO ? "auto" : "screen");

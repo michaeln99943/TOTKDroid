@@ -12963,7 +12963,9 @@ void vk_present_draw(VkCommandBuffer cb, TexBackend *b, float vx, float vy, floa
                 : filter == SCALE_FILTER_BICUBIC ? "bicubic" : iw != b->width ? "fsr1 done, bilinear 1:1" : "bilinear");
         last = now;
     }
-    VkPipeline p = present_pipeline_fs(g_vk.sc_format, filter == SCALE_FILTER_BICUBIC ? "present_bicubic.frag" : "present.frag");
+    bool look = g_settings.hdr_look;  // (HDR look: the same draw with a colour grade)
+    VkPipeline p = present_pipeline_fs(g_vk.sc_format, filter == SCALE_FILTER_BICUBIC ? look ? "present_bicubic_hdr.frag" : "present_bicubic.frag"
+                                                                                      : look ? "present_hdr.frag" : "present.frag");
     VkDescriptorSet ds = vk_alloc_set(present_set_layout);
     VkDescriptorImageInfo ii = {vk_default_sampler(filter != SCALE_FILTER_NEAREST), src, VK_IMAGE_LAYOUT_GENERAL};
     VkWriteDescriptorSet w = {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = ds, .dstBinding = 0, .descriptorCount = 1,
