@@ -223,6 +223,7 @@ void settings_reset_defaults(void) {
     g_settings.upscaler = d->upscaler;
     g_settings.npu_model = d->npu_model;
     g_settings.npu_guard = d->npu_guard;
+    g_settings.npu_double = d->npu_double;
     g_settings.hdr_look = d->hdr_look;
     g_settings.tex_detail = d->tex_detail;
     g_settings.out_lines = d->out_lines;
@@ -394,6 +395,8 @@ void settings_load(void) {
             g_settings.npu_model = !strcmp(val, "own") ? 1 : 0;
         else if (!strcmp(key, "npu_glitter_guard"))
             g_settings.npu_guard = !strcmp(val, "on");
+        else if (!strcmp(key, "npu_double_check"))
+            g_settings.npu_double = !strcmp(val, "on");
         else if (!strcmp(key, "hdr_look"))
             g_settings.hdr_look = !strcmp(val, "on");
         else if (!strcmp(key, "texture_detail"))  // (off / light / strong)
@@ -505,6 +508,7 @@ void settings_save(void) {
                                    g_settings.upscaler == UPSCALE_NPU2X ? "npu" : "bilinear");
     fprintf(f, "npu_model = %s\n", g_settings.npu_model == 1 ? "own" : "mark4");
     fprintf(f, "npu_glitter_guard = %s\n", g_settings.npu_guard ? "on" : "off");
+    fprintf(f, "npu_double_check = %s\n", g_settings.npu_double ? "on" : "off");
     fprintf(f, "hdr_look = %s\n", g_settings.hdr_look ? "on" : "off");
     fprintf(f, "texture_detail = %s\n", g_settings.tex_detail == 1 ? "light" : g_settings.tex_detail == 2 ? "strong" : "off");
     if (g_settings.out_lines > 0) fprintf(f, "output = %d\n", g_settings.out_lines);

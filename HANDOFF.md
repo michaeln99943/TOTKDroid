@@ -287,3 +287,18 @@ upscaler npu, resolution 75%, output 1080. Mark 4, the glitter guard and HDR loo
 Mark 4 sizes, from the code (not tested in the game): any even scene size from 16x16 up to 1920x1080. An odd size gets
 the bundled 2x model, a larger one GSR 1. At 1080 output: 50% = 960x538 and 75% = 1440x806 are even; 25% should come
 out 269 high (odd). At Match display and above there is nothing to enlarge, so no upscaler runs.
+
+### 2026-12-24 - NPU double check, Mark 4 at every size (built, NOT installed: TotK was open)
+
+- The glitter is the NPU's own random errors (odin-npu-sr HANDOFF, 2026-12-23 11:08), so more training can't remove it.
+  New toggle **NPU double check** (`npu_double_check`, off by default): each frame runs twice, and pixels where the runs
+  differ by more than 2 levels take the value nearer the plainly enlarged game picture, limited to the 3x3 game pixels
+  (`runtime/nvn/vulkan/npu/npu_double.h`).
+- Measured on saved Odin NPU output (early Mark 4, one 720p game picture, 12 runs; the median counts as right). Pixels
+  per frame off by more than 16 levels: one run 393, glitter guard 101, double check 10 (by more than 8: 1216 / 881 / 63).
+  The compare step took about 0.6 ms on the Odin's CPU. NPU time doubles (one run in the game: 2.7 ms at 1440x806).
+- Mark 4 now takes odd sizes (one extra row / column, cropped again) and scenes up to 2560x1440 (was 1920x1080).
+- Tried on the PC, not added (PSNR smooth / jaggy, dB): at 50%, Mark 4 + bilinear 40.82 / 36.93, + bicubic 40.57 / 36.40,
+  Mark 4 twice in a row 39.31 / 35.33. At 25% the same order. Bilinear stays.
+- Seen in the user's game with 5dd2a71: Mark 4 1440x806 -> 2160x1209, 2.70 ms, 600 of 600 pictures new.
+- Not checked yet: sizes over 1080p and odd sizes on the NPU, and the double check in the game.

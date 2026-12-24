@@ -16,6 +16,7 @@
 #include "vk.h"
 #include "npu/npu_sr.h"
 #include "npu_upscale.h"
+#include "npu/npu_double.h"
 
 #define NIN 3   // (scene copies in flight: the GPU writing one, the worker reading one, one spare)
 #define NOUT 3  // (results: the GPU reading one, the worker writing one, the newest)
@@ -82,6 +83,8 @@ static void *worker_main(void *arg) {
     wl_npu_sr *s = NULL;
     uint32_t sw = 0, sh = 0;
     int sgen = -1;
+    uint8_t *first = NULL;  // (double check: the first run's picture)
+    size_t first_size = 0;
     pthread_mutex_lock(&m);
     for (;;) {
         // the newest scene copy queued (older ones are dropped: lower latency over every frame)
@@ -98,6 +101,7 @@ static void *worker_main(void *arg) {
             pthread_cond_broadcast(&cv);  // (npu_upscale_set_paths waits for this)
             continue;
         }
+        // (the session's size: the scene's, rounded up to even, which the 1.5x models need)
         bool want_session = qnn_dir[0] && buf_w && !failed && (!s || sw != buf_w || sh != buf_h || sgen != paths_gen);
         if (!want_session && (pick < 0 || !s)) {
             if (pick >= 0 && !s) in_seq[pick] = 0;  // (no session: nothing to do with it)
@@ -111,15 +115,14 @@ static void *worker_main(void *arg) {
             strcpy(q, qnn_dir);
             strcpy(wp, wpack);
             // Mark 4 (Settings > Video > NPU model, the default): NeuralScaleNpu.java puts it next to the other model.
-            // It enlarges 1.5x, which needs an even size: an odd one gets the other model
             char *slash = strrchr(wp, '/');
-            if (model_set <= 0 && slash && !((w | h) & 1))
+            if (model_set <= 0 && slash)
                 snprintf(slash + 1, sizeof wp - (size_t)(slash + 1 - wp), "%s", "mark4.wpack");
             session_ok = false;
             pthread_mutex_unlock(&m);
             if (s) wl_npu_sr_destroy(s);
             double t0 = now_ms();
-            s = wl_npu_sr_create(q, wp, (int)w, (int)h);  // (seconds the first time: the graph is compiled and cached)
+            s = wl_npu_sr_create(q, wp, (int)((w + 1) & ~1u), (int)((h + 1) & ~1u));  // (seconds the first time: the graph is compiled and cached)
             if (s) {
                 int ow, oh;
                 wl_npu_sr_output_size(s, &ow, &oh);
@@ -146,7 +149,7 @@ static void *worker_main(void *arg) {
         out_writing = o;
         HostBuf ib = in[pick], ob = o >= 0 ? out[o] : (HostBuf){0};
         uint32_t w = sw, h = sh;
-        bool guard = g_settings.npu_guard;
+        bool guard = g_settings.npu_guard, twice = g_settings.npu_double;
         pthread_mutex_unlock(&m);
 
         // the GPU's copy of the scene: its submission done (the render thread never waits for this thread)
@@ -159,19 +162,51 @@ static void *worker_main(void *arg) {
         double npu = 0, t1 = 0, t2 = 0;
         int ow = 0, oh = 0, oc = wl_npu_sr_output_channels(s);
         wl_npu_sr_output_size(s, &ow, &oh);
-        size_t obytes = (size_t)ow * oh * oc, goff = 0;
+        // (an odd size: the NPU works on one more column / row, a copy of the last; that part of the result is left out)
+        uint32_t pw = (w + 1) & ~1u, ph = (h + 1) & ~1u;
+        size_t ostride = (size_t)ow * oc, nbytes = ostride * oh;
+        if (pw != w) ow = (int)((uint32_t)ow * w / pw);
+        if (ph != h) oh = (int)((uint32_t)oh * h / ph);
+        size_t orow = (size_t)ow * oc, obytes = orow * oh, goff = 0;
         if (ok) {
             size_t ibytes = (size_t)w * h * 4;
             t1 = now_ms();
             vmaInvalidateAllocation(g_vk.vma, ib.mem, 0, ibytes);
-            memcpy(wl_npu_sr_input(s), ib.ptr, ibytes);
+            const uint8_t *game = ib.ptr;
+            uint8_t *ni = wl_npu_sr_input(s);
+            if (pw == w) memcpy(ni, game, ibytes);
+            else for (uint32_t y = 0; y < h; y++) {
+                memcpy(ni + (size_t)y * pw * 4, game + (size_t)y * w * 4, (size_t)w * 4);
+                memcpy(ni + ((size_t)y * pw + w) * 4, game + ((size_t)y * w + w - 1) * 4, 4);
+            }
+            if (ph != h) memcpy(ni + (size_t)h * pw * 4, ni + (size_t)(h - 1) * pw * 4, (size_t)pw * 4);
+            if (twice && first_size < nbytes) {  // (double check: the first run's picture)
+                free(first);
+                first = malloc(nbytes);
+                first_size = first ? nbytes : 0;
+            }
+            twice = twice && first;
             ok = wl_npu_sr_run(s, &npu) == 1;  // (npu_sr.c: 1 = done)
-            t2 = now_ms();
+            double tc = 0;  // (the copy between the runs)
+            if (ok && twice) {
+                double c0 = now_ms(), npu2 = 0;
+                memcpy(first, wl_npu_sr_output(s), nbytes);
+                tc = now_ms() - c0;
+                ok = wl_npu_sr_run(s, &npu2) == 1;
+                npu += npu2;
+            }
+            t2 = now_ms() - tc;
             if (ok) {
-                memcpy(ob.ptr, wl_npu_sr_output(s), obytes);
+                const uint8_t *no = wl_npu_sr_output(s);
+                if (twice)
+                    for (int y = 0; y < oh; y++)
+                        npu_double_row((uint8_t *)ob.ptr + orow * y, first + ostride * y, no + ostride * y, game,
+                                       (int)w, (int)h, ow, oh, oc, y);
+                else if (orow == ostride) memcpy(ob.ptr, no, obytes);
+                else for (int y = 0; y < oh; y++) memcpy((uint8_t *)ob.ptr + orow * y, no + ostride * y, orow);
                 if (guard) {  // (the picture it was made from, after it: the glitter guard compares with it)
                     goff = (obytes + 15) & ~(size_t)15;
-                    memcpy((uint8_t *)ob.ptr + goff, wl_npu_sr_input(s), ibytes);
+                    memcpy((uint8_t *)ob.ptr + goff, game, ibytes);
                 }
                 vmaFlushAllocation(g_vk.vma, ob.mem, 0, goff ? goff + ibytes : obytes);
             }
@@ -191,8 +226,9 @@ static void *worker_main(void *arg) {
             npu_ms_sum += npu;
             copy_ms_sum += (now_ms() - t1) - (t2 - t1);
             if (++stat_n == 600) {
-                LOG("[npu] %ux%u -> %dx%d: NPU %.2f ms, copies %.2f ms a frame (600 frames)%s\n", w, h, ow, oh,
-                    npu_ms_sum / stat_n, copy_ms_sum / stat_n, guard ? ", glitter guard on" : "");
+                LOG("[npu] %ux%u -> %dx%d: NPU %.2f ms, copies %.2f ms a frame (600 frames)%s%s\n", w, h, ow, oh,
+                    npu_ms_sum / stat_n, copy_ms_sum / stat_n, twice ? ", double check on" : "",
+                    guard ? ", glitter guard on" : "");
                 npu_ms_sum = copy_ms_sum = 0;
                 stat_n = 0;
             }
@@ -234,7 +270,7 @@ void npu_upscale_set_paths(const char *q, const char *w) {
 bool npu_upscale_frame(uint32_t w, uint32_t h, uint64_t seq, VkBuffer *in_buf, VkBuffer *out_buf, uint32_t *out_w,
                        uint32_t *out_h, uint32_t *out_c, uint64_t *game_off) {
     *in_buf = *out_buf = VK_NULL_HANDLE;
-    if (w < 16 || h < 16 || w > 1920 || h > 1080) return false;  // (npu_sr.c's limits)
+    if (w < 16 || h < 16 || w > 2560 || h > 1440) return false;  // (npu_sr.c's limits)
     pthread_mutex_lock(&m);
     if (!qnn_dir[0]) {
         bool ask = !requested;

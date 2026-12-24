@@ -815,6 +815,9 @@ static void tab_display(void) {
                        "Which upscaling model the NPU runs. Mark 4: enlarges 1.5x, best with Internal resolution 75%. "
                        "Own file: the 2x model in /sdcard/TOTKDroid/npu_sr, or the first bundled one if there is none.",
                        false);
+            opt_toggle("NPU double check", &g_settings.npu_double, false,
+                       "Removes nearly all of the NPU's glitter: every frame runs twice, and pixels where the two "
+                       "results differ are corrected. Twice the NPU work. With this on, the glitter guard isn't needed.");
             opt_toggle("NPU glitter guard", &g_settings.npu_guard, false,
                        "The NPU leaves a few small wrong spots in each frame, in new places every time, which look like "
                        "glitter. This keeps each upscaled pixel close to the game pixels around it. A little GPU work.");

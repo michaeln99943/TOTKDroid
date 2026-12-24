@@ -38,6 +38,7 @@ typedef struct {
     int npu_model;       // Android, NPU 2x: 0 = Mark 4 (1.5x), 1 = own file (TOTKDroid/npu_sr's, else the first bundled 2x model)
                          // - nvn/vulkan/npu_upscale.c
     bool npu_guard;      // Android, NPU 2x: the glitter guard (each NPU pixel kept near its 3x3 scene pixels), off by default
+    bool npu_double;     // Android, NPU 2x: each frame run twice, pixels that differ corrected (npu/npu_double.h), off by default
     bool hdr_look;       // HDR look: a colour grade of the final image (nvn/vulkan/shaders.c HDR_LOOK), off by default
     int tex_detail;      // Texture detail: 0 off, 1 light, 2 strong - a mip LOD bias of -0.25 / -0.5 on the game's
                          // mipmapped samplers (nvn/vulkan/textures.c), read at the start
