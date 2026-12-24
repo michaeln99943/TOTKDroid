@@ -302,3 +302,8 @@ out 269 high (odd). At Match display and above there is nothing to enlarge, so n
   Mark 4 twice in a row 39.31 / 35.33. At 25% the same order. Bilinear stays.
 - Seen in the user's game with 5dd2a71: Mark 4 1440x806 -> 2160x1209, 2.70 ms, 600 of 600 pictures new.
 - Not checked yet: sizes over 1080p and odd sizes on the NPU, and the double check in the game.
+
+**Update 01:25: 17e93e1 is installed on the Odin** (TotK was closed). Run on the NPU outside the game, one run each:
+480x270 0.42 ms, 960x538 1.09, 1440x806 1.99, 1600x896 2.31, 1920x1080 4.36, 2560x1440 5.72 ms. Double check with the
+final Mark 4 (same picture, 12 runs): off by more than 16 levels 927 -> 27 pixels a frame (guard alone 89), by more
+than 8 2913 -> 130. Still not checked: the double check and odd sizes in the game.
