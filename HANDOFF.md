@@ -272,3 +272,10 @@ Model training is separate: repo `C:\dev\odin-npu-sr`, session npu-upscaler-mode
   last draw to the window, HUD included, menus not. Not real HDR output.
 - Built, shaders compile. NOT run in the game yet: check the picture, `[npu] mark4.wpack ... ready` and the NPU ms.
 - APK copy: C:\dev\builds\totkdroid-npu-latest.apk
+- **State:** 5dd2a71 is built and pushed, NOT installed (TotK was open). Next: when `adb shell pidof com.totkrecompandroid` is empty,
+  `adb install -r C:\dev\builds\totkdroid-npu-latest.apk`, check lastUpdateTime, tell the user. A background wait for the game to close
+  was running in the session; if it is gone, check by hand.
+- After the user plays: read `[npu]` in /storage/126F-8ABD/Totklog/totkrecomp-log.txt, ask about dots, moving sparkles (then the
+  glitter guard) and the HDR look.
+- Model session noted the grid too (odin-npu-sr 4e8449f). Mark 3 / Mark 4 for Eden and Xendroid+: the user decides, nothing added.
+- The 4-frame model check in TOTKDroid: on hold, needs the user's yes.
