@@ -314,3 +314,7 @@ than 8 2913 -> 130. Still not checked: the double check and odd sizes in the gam
    repeated / GSR frames. Ask about sparkles in motion, the dot grid, the HDR look and heat.
 3. User decides: double check in Winlator, and Mark 4 (with or without it) in Eden and Xendroid+. Nothing added there yet;
    the model session (odin-npu-sr fefc77c) has the notes.
+4. Mark 5 (reported by the model session, not checked here): trained and built into Winlator, about 3.1 ms a frame like
+   Mark 4 in a short test, more detail than Mark 4, 61 white dots per million pixels (Mark 4: 24). The user has yet to judge
+   it in Sekiro. TOTKDroid still uses Mark 4; port Mark 5 here only if the user says so. Details: C:\dev\odin-npu-sr\HANDOFF.md.
+   The double check is still useful with it, since the NPU's random errors can't be trained away.
